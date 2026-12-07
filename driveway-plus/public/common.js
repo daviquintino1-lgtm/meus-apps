@@ -28,7 +28,7 @@ function live(onUpdate) {
 }
 const money = (n) => "$" + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 0 });
 const money2 = (n) => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const moneyU = (n) => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 }); // preço por sq ft sem perder a fração
+const moneyU = (n) => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 }); // preço por sq ft sem perder a fração (área × preço = total)
 const ago = (t) => {
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return "agora"; if (m < 60) return `há ${m} min`;

@@ -162,6 +162,7 @@ function msg(to, text, extra = {}) {
   const m = { id: id(), to, text, at: now(), ...extra };
   S.messages.push(m);
   if (S.messages.length > LIMITS.messages) S.messages.splice(0, S.messages.length - LIMITS.messages);
+  if (extra.mine) return m;
   if (to.startsWith("membro:")) { const mem = S.team.find((x) => "membro:" + x.id === to); if (mem) sendWhatsApp(mem.phone, text); }
   if (to.startsWith("cliente:")) { const l = S.leads.find((x) => "cliente:" + x.id === to); if (l) sendWhatsApp(l.phone, text); }
   return m;
@@ -304,12 +305,14 @@ function answer(m, ans) {
 function view(admin) {
   const leads = S.leads.map((l) => {
     const o = { ...l, label: SERVICES[l.service].label, daysSinceSent: l.sentAt ? Math.floor((now() - l.sentAt) / DAY) : null };
-    delete o.tok; if (!admin) { delete o.phone; delete o.email; }
+    delete o.tok;
+    if (!admin) { delete o.phone; delete o.email; const e = o.estimate; o.estimate = { ...e, cost: undefined, unitCost: undefined, margin: undefined, profit: undefined }; }
     return o;
   });
   const jobs = S.jobs.map((j) => {
     const l = S.leads.find((x) => x.id === j.leadId) || {};
-    return { ...j, name: l.name, address: l.address, estimate: l.estimate,
+    const e = l.estimate && (admin ? l.estimate : { ...l.estimate, cost: undefined, unitCost: undefined, margin: undefined, profit: undefined });
+    return { ...j, name: l.name, address: l.address, estimate: e,
       people: Object.entries(j.confirmations).map(([mid, st]) => { const m = S.team.find((x) => x.id === mid) || {}; return { name: m.name, role: m.role, st }; }) };
   });
   const weekAgo = now() - 7 * DAY;
@@ -347,7 +350,7 @@ function body(req) {
     let d = "", done = false; const fin = (v) => { if (!done) { done = true; ok(v); } };
     let big = false;
     req.on("data", (c) => { if (big) return; d += c; if (d.length > 1e5) { big = true; d = ""; } });  // ignora o resto e responde 413
-    req.on("end", () => { if (big) return fin(null); try { fin(JSON.parse(d || "{}")); } catch { fin({}); } });
+    req.on("end", () => { if (big) return fin(null); try { const v = JSON.parse(d || "{}"); fin(v === null ? {} : v); } catch { fin({}); } });
     req.on("error", () => fin(null)); req.on("close", () => fin(null));
   });
 }
@@ -370,7 +373,7 @@ process.on("uncaughtException", (e) => console.error("exceção", e));
 
 const server = http.createServer(async (req, res) => {
   try {
-    const u = new URL(req.url || "/", "http://x");
+    let u; try { u = new URL(req.url || "/", "http://x"); } catch { res.writeHead(400); return res.end(); }
     const p = u.pathname;
     if (!S.base && req.headers.host) S.base = (req.headers["x-forwarded-proto"] || "http") + "://" + req.headers.host;
     const admin = isAdmin(req, u);
@@ -397,7 +400,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST") {
       const b = await body(req);
-      if (!b || typeof b !== "object") return json(res, 413, { error: "grande demais" });
+      if (b === null) return json(res, 413, { error: "grande demais" });
+      if (typeof b !== "object" || Array.isArray(b)) return json(res, 400, { error: "formato" });
       if (p === "/api/leads") {
         if (!admin && tooMany(req, "lead")) return json(res, 429, { error: "devagar" });
         if (b.source === "Telefone" && !admin) return json(res, 401, { error: "senha" });

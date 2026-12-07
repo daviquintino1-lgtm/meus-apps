@@ -168,13 +168,14 @@ function render() {
   if (openId) side();
 }
 
-let loading = false, again = false;
-async function refresh() {
-  if (loading) { again = true; return; }
-  loading = true;
-  try { S = await api("/api/state"); render(); } catch (e) { /* servidor acordando: tenta de novo no próximo aviso */ }
-  loading = false;
-  if (again) { again = false; refresh(); }
+let running = null, again = false;
+function refresh() {                       // uma busca por vez; quem chama durante uma busca espera a próxima terminar
+  if (running) { again = true; return running; }
+  running = (async () => {
+    do { again = false; try { S = await api("/api/state"); render(); } catch (e) { /* servidor acordando */ } } while (again);
+    running = null;
+  })();
+  return running;
 }
 live(refresh); refresh();
 setInterval(refresh, 4 * 60000);   // mantém o servidor grátis acordado enquanto o painel está aberto
@@ -380,8 +381,8 @@ function side() {
     <div style="margin:12px 0 4px" class="mut">Preço para o cliente</div><div class="big">${money(e.price)}</div>
     <table>
       <tr><td>${e.area} sq ft × ${moneyU(e.unitPrice)}/sq ft</td><td>${money(e.price)}</td></tr>
-      <tr><td>Custo previsto (${money2(e.unitCost)}/sq ft)</td><td>${money(e.cost)}</td></tr>
-      <tr><td><b>Lucro previsto (${Math.round(e.margin * 100)}% sobre o custo)</b></td><td><b>${money(e.profit)}</b></td></tr>
+      ${e.cost === undefined ? "" : `<tr><td>Custo previsto (${money2(e.unitCost)}/sq ft)</td><td>${money(e.cost)}</td></tr>
+      <tr><td><b>Lucro previsto (${Math.round(e.margin * 100)}% sobre o custo)</b></td><td><b>${money(e.profit)}</b></td></tr>`}
       <tr><td>Concreto (com 5% de perda)</td><td>${e.concreteYd3} yd³</td></tr>
     </table>
     <div class="s" style="margin-top:6px">Material: ${e.materials.slice(4).map((m) => `${esc(m.item)} ${m.qty} ${esc(m.unit)}`).join(" · ")}</div>
