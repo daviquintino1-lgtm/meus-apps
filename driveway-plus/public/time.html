@@ -28,8 +28,14 @@ $("go").onclick = async () => {
   if (!$("name").value.trim()) return ($("err").textContent = "Escreva seu nome.");
   if (!role) return ($("err").textContent = "Escolha sua função.");
   $("go").disabled = true; $("go").textContent = "Entrando…";
-  const r = await api("/api/team", { name: $("name").value.trim(), phone: $("phone").value.trim(), role });
-  location.href = "celular.html?quem=membro:" + encodeURIComponent(r.id);
+  try {
+    const r = await api("/api/team", { name: $("name").value.trim(), phone: $("phone").value.trim(), role });
+    location.href = "celular.html?quem=membro:" + encodeURIComponent(r.id);
+  } catch (e) {
+    $("err").textContent = e.status === 401 ? "Para entrar como Dono, abra o link do painel com a senha neste celular primeiro."
+      : e.status === 429 ? "Muitas tentativas. Espere um minuto." : "Não deu para entrar. Tente de novo.";
+    $("go").disabled = false; $("go").textContent = "Entrar no time";
+  }
 };
 </script>
 </body></html>

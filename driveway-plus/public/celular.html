@@ -32,6 +32,7 @@ async function fillPicker() {
   const opts = [["", "Ver celular de…"]]
     .concat(s.team.map((m) => ["membro:" + m.id, `${m.name} · ${s.roles[m.role]}`]))
     .concat(s.leads.filter((l) => !l.demo).map((l) => ["cliente:" + l.id, `Cliente: ${l.name}`]));
+  if (document.activeElement === pick) return;   // não fecha a lista enquanto a pessoa escolhe
   pick.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}" ${v === quem ? "selected" : ""}>${esc(t)}</option>`).join("");
   pick.onchange = () => { if (pick.value) location.search = "?quem=" + encodeURIComponent(pick.value); };
   if (quem.startsWith("membro:")) { const m = s.team.find((x) => "membro:" + x.id === quem); if (m) { document.getElementById("who").textContent = "Driveway Plus — time"; document.getElementById("sub").textContent = `Celular de ${m.name} (${s.roles[m.role]})`; } }
@@ -43,7 +44,14 @@ function linkify(t) { return esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$
 
 async function load() {
   if (!quem) return;
-  const ms = await api("/api/messages?to=" + encodeURIComponent(quem));
+  let r;
+  try { r = await api("/api/messages?to=" + encodeURIComponent(quem)); } catch (e) { return; }
+  if (!r.known) {
+    chat.innerHTML = `<div class="note">O servidor da demonstração reiniciou e esta conversa foi apagada.<br>${quem.startsWith("membro:")
+      ? '<a href="time.html">Entrar no time de novo</a>' : '<a href="pedido.html">Fazer o pedido de novo</a>'}</div>`;
+    return;
+  }
+  const ms = r.messages;
   const html = ['<div class="note">Demonstração: estas são as mensagens que chegariam no WhatsApp desta pessoa.</div>']
     .concat(ms.map((m) => `<div class="b ${m.mine ? "me" : ""}">${linkify(m.text)}${
       m.buttons && !m.mine ? `<div class="btns">${m.buttons.map((b) => `<button data-m="${esc(m.id)}" data-a="${esc(b)}" ${m.answered ? "disabled" : ""}>${esc(b)}</button>`).join("")}</div>` : ""
@@ -53,9 +61,9 @@ async function load() {
 }
 chat.addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-m]"); if (!b) return;
-  b.disabled = true; await api(`/api/messages/${b.dataset.m}/answer`, { answer: b.dataset.a });
+  b.disabled = true; try { await api(`/api/messages/${b.dataset.m}/answer`, { answer: b.dataset.a }); } catch (e) { b.disabled = false; }
 });
 fillPicker(); load();
-live(() => { load(); });
+live(() => { load(); fillPicker().catch(() => {}); });
 </script>
 </body></html>

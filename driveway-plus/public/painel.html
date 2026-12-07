@@ -27,27 +27,32 @@ body{font-size:16px}
 .qr figure{margin:0;text-align:center;font-size:11px;color:#d7dbe6}
 .qr svg{background:#fff;border-radius:6px;display:block;width:74px;height:74px}
 .empty{color:var(--mut);font-size:14px;padding:6px 2px}
+.lock{display:none;background:#fff3dc;color:#6b4a00;padding:8px 20px;font-size:14px}
 @media(max-width:700px){.qr{display:none}.top{flex-wrap:wrap}.grid{padding:10px}}
 .ov{position:fixed;inset:0;background:rgba(10,15,30,.55);display:none;z-index:1000;align-items:center;justify-content:center;padding:16px}
 .ov.on{display:flex}
 .dlg{background:#fff;border-radius:14px;width:min(1100px,100%);max-height:94vh;overflow:auto;display:grid;grid-template-columns:1.35fr 1fr}
 @media(max-width:900px){.dlg{grid-template-columns:1fr}}
 #map{min-height:460px;height:100%;border-radius:14px 0 0 14px}
-@media(max-width:900px){#map{height:340px;min-height:340px;border-radius:14px 14px 0 0}}
+@media(max-width:900px){#map{height:360px;min-height:360px;border-radius:14px 14px 0 0}}
 .side{padding:16px 18px}
 .side h2{margin:0}
 .big{font-size:34px;font-weight:800;color:var(--navy)}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border-bottom:1px solid #f0eee9}td:last-child{text-align:right}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.mapbar{position:absolute;z-index:500;left:10px;bottom:10px;display:flex;gap:6px}
-.mapbar button{font-size:13px;padding:7px 10px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
-.areatag{position:absolute;z-index:500;right:10px;top:10px;background:var(--navy);color:#fff;font-weight:700;padding:7px 12px;border-radius:9px}
-.vx{width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--orange);margin:-9px 0 0 -9px}
-.mid{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.75);border:2px solid var(--orange);margin:-6px 0 0 -6px}
-.len{transform:translate(-50%,-150%);width:max-content;background:rgba(20,33,61,.85);color:#fff;font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
+.mapbar{position:absolute;z-index:500;left:10px;right:10px;bottom:22px;display:flex;gap:6px;flex-wrap:wrap}
+.mapbar button,.mapbar a{font-size:13px;padding:8px 11px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.mapbar .danger{background:#c62828;color:#fff}
+.areatag{position:absolute;z-index:500;right:10px;top:10px;background:var(--navy);color:#fff;font-weight:700;padding:7px 12px;border-radius:9px;max-width:60%}
+/* área de toque grande (44 px) em volta de cada ponto */
+.hit{width:44px;height:44px;margin:-22px 0 0 -22px;display:grid;place-items:center;touch-action:none}
+.hit.small{width:30px;height:30px;margin:-15px 0 0 -15px}
+.vx{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--orange);box-sizing:border-box}
+.vx.sel{background:#c62828;border-color:#fff;width:24px;height:24px}
+.mid{width:14px;height:14px;border-radius:50%;background:rgba(255,255,255,.8);border:2px solid var(--orange);box-sizing:border-box}
+.len{transform:translate(-50%,-160%);width:max-content;background:rgba(20,33,61,.85);color:#fff;font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
 .pin{transform:translate(-50%,-100%);width:max-content;display:flex;align-items:center;gap:4px;background:#fff;border:2px solid #c62828;color:#c62828;border-radius:16px;padding:2px 8px 2px 4px;font-size:12px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:none}
 .pin span{font-size:15px}
-.mapbar{flex-wrap:wrap}
 </style></head>
 <body>
 <div class="top">
@@ -61,8 +66,9 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
     </div>
   </div>
 </div>
+<div class="lock" id="lock">🔒 Modo só de ver. Para mexer nos leads, abra o link do painel com a senha.</div>
 <div class="grid">
-  <div class="sec"><h3>🆕 Leads novos <span class="n" id="n1">0</span></h3><div id="s1"></div></div>
+  <div class="sec"><h3>🆕 Leads novos <span class="n" id="n1">0</span></h3><div id="s1"><div class="empty">Carregando… (o servidor pode levar até 1 minuto para acordar)</div></div></div>
   <div class="sec"><h3>📄 Orçamentos enviados <span class="n" id="n2">0</span></h3><div id="s2"></div></div>
   <div class="sec"><h3>📦 Compras <span class="n" id="n3">0</span></h3><div id="s3"></div></div>
   <div class="sec"><h3>🚚 Motorista <span class="n" id="n4">0</span></h3><div id="s4"></div></div>
@@ -86,8 +92,13 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
   <div style="position:relative"><div id="map"></div>
     <div id="nogeo" style="position:absolute;inset:0;z-index:600;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;background:#1f3157;color:#fff;font-size:18px;border-radius:14px 0 0 14px"></div>
     <div class="areatag" id="areatag"></div>
-    <div class="mapbar"><button id="redraw">✏️ Desenhar de novo</button><button id="finish" style="display:none">✔ Pronto</button>
-      <a class="btn" id="sv" target="_blank" rel="noopener" style="font-size:13px;padding:7px 10px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)">👀 Ver a frente da casa</a></div>
+    <div class="mapbar">
+      <button id="redraw">✏️ Desenhar de novo</button>
+      <button id="finish" style="display:none">✔ Pronto</button>
+      <button id="cancel" style="display:none">Cancelar</button>
+      <button id="delv" class="danger" style="display:none">🗑 Apagar canto</button>
+      <a class="btn" id="sv" target="_blank" rel="noopener">👀 Ver a frente da casa</a>
+    </div>
   </div>
   <div class="side" id="side"></div>
 </div></div>
@@ -98,6 +109,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
 <script>
 const $ = (i) => document.getElementById(i);
 let S = null, openId = null, seen = new Set(), first = true;
+const canEdit = () => S && (!S.locked || S.admin);
+const fail = (e) => { if (e && e.status === 401) alert("Precisa da senha do painel. Abra o link com a senha."); };
 
 function qr(el, url) { try { const q = qrcode(0, "M"); q.addData(url); q.make(); $(el).innerHTML = q.createSvgTag({ cellSize: 3, margin: 2, scalable: true }); } catch (e) {} }
 qr("qr1", location.origin + "/pedido.html"); qr("qr2", location.origin + "/time.html");
@@ -106,14 +119,18 @@ tick(); setInterval(tick, 1000);
 
 const stPill = { pendente: '<span class="pill warn">aguardando</span>', ok: '<span class="pill ok">confirmou</span>', problema: '<span class="pill bad">problema</span>' };
 function personPills(j, role) { const p = j.people.filter((x) => x.role === role);
-  return p.length ? p.map((x) => `<span>${esc(x.name.replace("Equipe — ", ""))} ${stPill[x.st] || ""}</span>`).join(" ") : '<span class="s">ninguém nessa função</span>'; }
+  return p.length ? p.map((x) => `<span>${esc(String(x.name || "?").replace("Equipe — ", ""))} ${stPill[x.st] || ""}</span>`).join(" ") : '<span class="s">ninguém nessa função</span>'; }
 const fmtDate = (d) => new Date(d + "T12:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
 
 function card(key, html, click) { const fl = !first && !seen.has(key) ? " flash" : ""; seen.add(key);
   return `<div class="it${click ? " click" : ""}${fl}" ${click ? `data-open="${esc(click)}"` : ""}>${html}</div>`; }
 
 function render() {
-  const Ls = S.leads, J = S.jobs.filter((j) => j.status !== "concluída");
+  const edit = canEdit();
+  $("lock").style.display = edit ? "none" : "block";
+  $("newlead").style.display = edit ? "" : "none";
+  $("reset").style.display = edit ? "" : "none";
+  const Ls = S.leads, J = S.jobs.filter((j) => j.status !== "concluída" && j.estimate);
   const novos = Ls.filter((l) => l.status === "novo" || l.status === "orcado").sort((a, b) => b.createdAt - a.createdAt);
   $("n1").textContent = novos.length;
   $("s1").innerHTML = novos.map((l) => card("l" + l.id + l.status, `<div class="row"><b>${esc(l.name)}</b><span class="pill ${l.status === "novo" ? "warn" : "ok"}">${l.status === "novo" ? "medindo…" : "orçamento pronto"}</span></div>
@@ -124,7 +141,7 @@ function render() {
   $("s2").innerHTML = env.map((l) => card("e" + l.id + (l.followups || []).length, `<div class="row"><b>${esc(l.name)}</b><b>${money(l.estimate.price)}</b></div>
     <div class="s">${esc(l.label)} · ${l.estimate.area} sq ft</div>
     <div class="row" style="margin-top:4px">${l.daysSinceSent >= 3 ? `<span class="pill warn">sem resposta ${l.daysSinceSent} dias</span>` : `<span class="pill">enviado ${l.daysSinceSent ? l.daysSinceSent + " dia(s)" : "hoje"}</span>`}
-    <span><button class="mini" data-fu="${esc(l.id)}" title="Simula 3 dias sem resposta">⏩ +3 dias</button> <button class="mini primary" data-close="${esc(l.id)}">Fechou</button></span></div>
+    ${edit ? `<span><button class="mini" data-fu="${esc(l.id)}" title="Simula 3 dias sem resposta">⏩ +3 dias</button> <button class="mini primary" data-close="${esc(l.id)}">Fechou</button></span>` : ""}</div>
     ${(l.followups || []).length ? `<div class="s">🔁 ${(l.followups || []).length} follow-up(s) automático(s)</div>` : ""}`, l.id)).join("") || '<div class="empty">Nenhum orçamento esperando resposta.</div>';
 
   $("n3").textContent = J.length;
@@ -150,22 +167,34 @@ function render() {
   if (openId) side();
 }
 
-async function refresh() { S = await api("/api/state"); render(); }
+let loading = false, again = false;
+async function refresh() {
+  if (loading) { again = true; return; }
+  loading = true;
+  try { S = await api("/api/state"); render(); } catch (e) { /* servidor acordando: tenta de novo no próximo aviso */ }
+  loading = false;
+  if (again) { again = false; refresh(); }
+}
 live(refresh); refresh();
+setInterval(refresh, 4 * 60000);   // mantém o servidor grátis acordado enquanto o painel está aberto
 
 document.addEventListener("click", async (e) => {
   const fu = e.target.closest("[data-fu]"), cl = e.target.closest("[data-close]"), op = e.target.closest("[data-open]");
-  if (fu) { e.stopPropagation(); fu.disabled = true; await api(`/api/leads/${fu.dataset.fu}/followup`, {}); return; }
-  if (cl) { e.stopPropagation(); cl.disabled = true; await api(`/api/leads/${cl.dataset.close}/close`, {}); return; }
+  try {
+    if (fu) { e.stopPropagation(); fu.disabled = true; await api(`/api/leads/${fu.dataset.fu}/followup`, {}); return; }
+    if (cl) { e.stopPropagation(); cl.disabled = true; await api(`/api/leads/${cl.dataset.close}/close`, {}); return; }
+  } catch (err) { fail(err); refresh(); return; }
   if (op) openLead(op.dataset.open);
 });
-$("reset").onclick = async () => { if (confirm("Apagar tudo e recomeçar a demonstração?")) { closeLead(); seen.clear(); first = true; await api("/api/reset", {}); } };
+$("reset").onclick = async () => { if (!confirm("Apagar tudo e recomeçar a demonstração?")) return;
+  closeLead(); seen.clear(); first = true; try { await api("/api/reset", {}); } catch (e) { fail(e); } };
 $("ov").onclick = (e) => { if (e.target === $("ov")) closeLead(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeLead(); closeNew(); } });
 
 // ---------- Novo lead por telefone ----------
 function closeNew() { $("ovnew").classList.remove("on"); }
 $("newlead").onclick = () => {
+  if (!S) return;
   $("nl_svc").innerHTML = Object.entries(S.services).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
   ["nl_name", "nl_phone", "nl_addr", "nl_sq", "nl_notes"].forEach((i) => ($(i).value = ""));
   $("nl_err").textContent = ""; $("nl_go").disabled = false; $("nl_go").textContent = "Cadastrar e abrir no satélite";
@@ -179,140 +208,188 @@ $("nl_go").onclick = async () => {
     service: $("nl_svc").value, sqft: $("nl_sq").value, notes: $("nl_notes").value.trim(), source: "Telefone" };
   if (!d.name) return ($("nl_err").textContent = "Escreva o nome do cliente.");
   if (!/\d/.test(d.address) || d.address.length < 8) return ($("nl_err").textContent = "Escreva o endereço completo, com o número da casa.");
-  $("nl_go").disabled = true; $("nl_go").textContent = "Procurando a casa no satélite…";
+  $("nl_go").disabled = true; $("nl_go").textContent = "Cadastrando…";
   try {
     const r = await api("/api/leads", d);
     closeNew(); await refresh(); openLead(r.id);
-  } catch (e) { $("nl_err").textContent = "Não deu para cadastrar. Tente de novo."; $("nl_go").disabled = false; $("nl_go").textContent = "Cadastrar e abrir no satélite"; }
+  } catch (e) {
+    $("nl_err").textContent = e.status === 401 ? "Precisa da senha do painel." : "Não deu para cadastrar. Tente de novo.";
+    $("nl_go").disabled = false; $("nl_go").textContent = "Cadastrar e abrir no satélite";
+  }
 };
 
 // ---------- Detalhe: satélite + orçamento ----------
-let map, polyLayer, vx = [], drawing = false, drawPts = [], centeredFor = null;
+let map, polyLayer, vx = [], extra = [], drawing = false, drawPts = [], centeredFor = null, mapReady = false;
+let pin = null, layers = null, maxZ = 19, editPts = null, drawnKey = "", busy = false, selIdx = -1;
 const lead = () => S && S.leads.find((l) => l.id === openId);
 
-let pin = null, layers = null, maxZ = 20;
 async function makeMap() {
-  map = L.map("map", { maxZoom: 21 });
+  map = L.map("map", { maxZoom: 20, tap: true });
+  // Esri: foto real só até o nível 19; o 20 é a mesma foto ampliada 2x (limite para não borrar demais)
   const esri = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    { maxZoom: 21, maxNativeZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" });
+    { maxZoom: 20, maxNativeZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" });
+  esri.fitZoom = 19;
   layers = { "Esri": esri };
-  try { // imagem do Google (mais nítida), se a chave estiver configurada no servidor
+  if (canEdit()) try { // imagem do Google (mais nítida), se a chave estiver configurada no servidor
     const g = await api("/api/gtiles");
     if (g && g.session) {
-      layers["Google"] = L.tileLayer(`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(g.session)}&key=${encodeURIComponent(g.key)}`,
-        { maxZoom: 21, maxNativeZoom: 21, attribution: "Imagery © Google" });
+      const gl = L.tileLayer(`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(g.session)}&key=${encodeURIComponent(g.key)}`,
+        { maxZoom: 21, maxNativeZoom: 20, attribution: "Imagery © Google" });
+      gl.fitZoom = 20; layers["Google"] = gl;
     }
   } catch (e) {}
-  (layers["Google"] || esri).addTo(map);
-  maxZ = layers["Google"] ? 21 : 20;
+  const base = layers["Google"] || esri;
+  base.addTo(map); maxZ = base.fitZoom; map.setMaxZoom(base.options.maxZoom);
   if (layers["Google"]) L.control.layers(layers, null, { position: "topleft" }).addTo(map);
-  map.on("click", (e) => { if (!drawing) return; drawPts.push([e.latlng.lat, e.latlng.lng]); drawPoly(drawPts, false); });
+  map.on("baselayerchange", (e) => { maxZ = e.layer.fitZoom; map.setMaxZoom(e.layer.options.maxZoom); if (map.getZoom() > e.layer.options.maxZoom) map.setZoom(e.layer.options.maxZoom); });
+  map.on("zoomend", () => { if (!drawing && !busy && editPts) drawPoly(editPts, canEdit()); }); // mostra/esconde medidas conforme o zoom
+  map.on("click", (e) => {
+    if (drawing) { drawPts.push([e.latlng.lat, e.latlng.lng]); drawPoly(drawPts, false); return; }
+    select(-1);
+  });
 }
 async function openLead(id) {
-  openId = id; centeredFor = null; $("ov").classList.add("on");
+  openId = id; centeredFor = null; mapReady = false; drawnKey = ""; editPts = null; select(-1); $("ov").classList.add("on");
   if (!map) await makeMap();
-  clearPoly();
-  setTimeout(() => { map.invalidateSize(); side(); }, 60);
+  clearPoly(); if (pin) { map.removeLayer(pin); pin = null; }
+  setTimeout(() => { map.invalidateSize(); mapReady = true; side(); }, 80);
 }
-function closeLead() { openId = null; $("ov").classList.remove("on"); stopDraw(); }
+function closeLead() { openId = null; mapReady = false; $("ov").classList.remove("on"); stopDraw(); select(-1); }
 
-// distância em pés entre dois pontos
 function feet(a, b) { const R = 6371008.8, la = (a[0] + b[0]) / 2 * Math.PI / 180;
   const dx = (b[1] - a[1]) * Math.PI / 180 * R * Math.cos(la), dy = (b[0] - a[0]) * Math.PI / 180 * R; return Math.hypot(dx, dy) * 3.28084; }
-let extra = [];
-function clearPoly() { if (!map) return; if (polyLayer) map.removeLayer(polyLayer); vx.concat(extra).forEach((m) => map.removeLayer(m)); vx = []; extra = []; polyLayer = null; }
-function drawPoly(pts, editable) {
-  clearPoly(); if (!pts || !pts.length) return;
-  pts = pts.map((p) => [p[0], p[1]]);
-  polyLayer = (pts.length >= 3 || !drawing ? L.polygon : L.polyline)(pts, { color: "#f08a24", weight: 3, fillOpacity: 0.28 }).addTo(map);
-  const refresh = () => {
-    polyLayer.setLatLngs(pts);
-    extra.forEach((m) => map.removeLayer(m)); extra = [];
-    const n = pts.length, closed = pts.length >= 3;
-    for (let i = 0; i < (closed ? n : n - 1); i++) {
-      const a = pts[i], b = pts[(i + 1) % n], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      // medida do lado, em pés
-      extra.push(L.marker(mid, { interactive: false, icon: L.divIcon({ className: "", html: `<div class="len">${Math.round(feet(a, b))} ft</div>`, iconSize: [0, 0] }) }).addTo(map));
-      if (editable) { // ponto no meio do lado: arrastar cria um canto novo (para curvas)
-        const h = L.marker(mid, { draggable: true, icon: L.divIcon({ className: "", html: '<div class="mid"></div>', iconSize: [0, 0] }) }).addTo(map);
-        h.on("dragstart", () => { pts.splice(i + 1, 0, [h.getLatLng().lat, h.getLatLng().lng]); });
-        h.on("drag", () => { pts[i + 1] = [h.getLatLng().lat, h.getLatLng().lng]; polyLayer.setLatLngs(pts); $("areatag").textContent = "≈ " + Math.round(area(pts)) + " sq ft"; });
-        h.on("dragend", () => { drawPoly(pts, true); savePoly(pts); });
-        extra.push(h);
-      }
-    }
-    $("areatag").textContent = pts.length >= 3 ? "≈ " + Math.round(area(pts)) + " sq ft" : "Toque nos cantos do driveway";
-  };
-  pts.forEach((p, i) => {
-    const m = L.marker(p, { draggable: editable, icon: L.divIcon({ className: "", html: '<div class="vx"></div>', iconSize: [0, 0] }) }).addTo(map);
-    m.on("drag", () => { pts[i] = [m.getLatLng().lat, m.getLatLng().lng]; refresh(); });
-    m.on("dragend", () => savePoly(pts));
-    if (editable) m.on("contextmenu", () => { if (pts.length > 3) { pts.splice(i, 1); drawPoly(pts, true); savePoly(pts); } }); // segurar = apagar canto
-    vx.push(m);
-  });
-  refresh();
-}
-function setPin(l) {
-  if (pin) map.removeLayer(pin);
-  pin = l.geo ? L.marker([l.geo.lat, l.geo.lng], { interactive: false, icon: L.divIcon({ className: "", iconSize: [0, 0],
-    html: `<div class="pin"><span>🏠</span><b>${esc((l.geo.display || l.address).split(",")[0])}</b></div>` }) }).addTo(map) : null;
-}
 function area(poly) { // mesma conta do servidor
   if (!poly || poly.length < 3) return 0; const lat0 = poly.reduce((a, p) => a + p[0], 0) / poly.length * Math.PI / 180, R = 6371008.8;
   const q = poly.map(([a, b]) => [b * Math.PI / 180 * R * Math.cos(lat0), a * Math.PI / 180 * R]); let s = 0;
   for (let i = 0; i < q.length; i++) { const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % q.length]; s += x1 * y2 - x2 * y1; } return Math.abs(s) / 2 * 10.7639;
 }
-async function savePoly(pts) { await api(`/api/leads/${openId}/polygon`, { polygon: pts }); }
-function stopDraw() { drawing = false; $("redraw").style.display = ""; $("finish").style.display = "none"; if (map) map.getContainer().style.cursor = ""; }
-$("redraw").onclick = () => { if (!lead() || !lead().geo) return; drawing = true; drawPts = []; clearPoly(); $("areatag").textContent = "Toque nos cantos do driveway"; $("redraw").style.display = "none"; $("finish").style.display = ""; map.getContainer().style.cursor = "crosshair"; };
+const icon = (html) => L.divIcon({ className: "", html, iconSize: [0, 0] });
+function clearPoly() { if (!map) return; if (polyLayer) map.removeLayer(polyLayer); vx.concat(extra).forEach((m) => map.removeLayer(m)); vx = []; extra = []; polyLayer = null; }
+function setTag(pts) {
+  const l = lead();
+  if (drawing && pts.length < 3) { $("areatag").textContent = "Toque nos cantos do driveway"; return; }
+  if (!drawing && l && l.manualArea) { $("areatag").textContent = `Área digitada: ${l.estimate.area} sq ft (o desenho tem ≈ ${Math.round(area(pts))})`; return; }
+  $("areatag").textContent = "≈ " + Math.round(area(pts)) + " sq ft";
+}
+function select(i) {
+  selIdx = i;
+  vx.forEach((m, k) => { const el = m.getElement() && m.getElement().querySelector(".vx"); if (el) el.classList.toggle("sel", k === i); });
+  $("delv").style.display = i >= 0 && editPts && editPts.length > 3 ? "" : "none";
+}
+function drawPoly(pts, editable) {
+  clearPoly(); if (!pts || !pts.length) return;
+  pts = pts.map((p) => [p[0], p[1]]);
+  if (editable) editPts = pts;
+  polyLayer = (pts.length >= 3 ? L.polygon : L.polyline)(pts, { color: "#f08a24", weight: 3, fillOpacity: 0.28, interactive: false }).addTo(map);
+  const labels = () => {
+    polyLayer.setLatLngs(pts);
+    extra.forEach((m) => map.removeLayer(m)); extra = [];
+    const n = pts.length, closed = n >= 3;
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const a = pts[i], b = pts[(i + 1) % n], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const px = map.latLngToContainerPoint(a).distanceTo(map.latLngToContainerPoint(b));
+      if (px < 70) continue;   // lado curto na tela: sem medida e sem ponto do meio, para o dedo não pegar a coisa errada (aparece ao dar zoom)
+      extra.push(L.marker(mid, { interactive: false, icon: icon(`<div class="len">${Math.round(feet(a, b))} ft</div>`) }).addTo(map)); // medida do lado
+      if (editable) { // ponto no meio do lado: arrastar cria um canto novo (para curvas)
+        const h = L.marker(mid, { draggable: true, zIndexOffset: -500, icon: icon('<div class="hit small"><div class="mid"></div></div>') }).addTo(map);
+        h.on("dragstart", () => { busy = true; select(-1); pts.splice(i + 1, 0, [h.getLatLng().lat, h.getLatLng().lng]); });
+        h.on("drag", () => { pts[i + 1] = [h.getLatLng().lat, h.getLatLng().lng]; polyLayer.setLatLngs(pts); setTag(pts); });
+        h.on("dragend", () => { drawPoly(pts, true); savePoly(pts); });
+        extra.push(h);
+      }
+    }
+    setTag(pts);
+  };
+  pts.forEach((p, i) => {
+    const m = L.marker(p, { draggable: editable, zIndexOffset: 1000, icon: icon('<div class="hit"><div class="vx"></div></div>') }).addTo(map); // canto sempre por cima
+    m.on("dragstart", () => { busy = true; });
+    m.on("drag", () => { pts[i] = [m.getLatLng().lat, m.getLatLng().lng]; labels(); });
+    m.on("dragend", () => savePoly(pts));
+    if (editable) {
+      m.on("click", (ev) => { L.DomEvent.stopPropagation(ev); select(selIdx === i ? -1 : i); }); // tocar = escolher o canto
+      m.on("contextmenu", () => { select(i); });                                            // segurar também escolhe
+    }
+    vx.push(m);
+  });
+  labels();
+}
+function deleteCorner() {
+  if (selIdx < 0 || !editPts || editPts.length <= 3) return;
+  const pts = editPts.slice(); pts.splice(selIdx, 1); select(-1); drawPoly(pts, true); savePoly(pts);
+}
+$("delv").onclick = deleteCorner;
+function setPin(l) {
+  if (pin) map.removeLayer(pin);
+  pin = l.geo ? L.marker([l.geo.lat, l.geo.lng], { interactive: false, icon: L.divIcon({ className: "", iconSize: [0, 0],
+    html: `<div class="pin" title="${esc(l.geo.display || l.address)}"><span>🏠</span></div>` }) }).addTo(map) : null;
+}
+async function savePoly(pts) {
+  drawnKey = JSON.stringify(pts);
+  try { await api(`/api/leads/${openId}/polygon`, { polygon: pts }); }
+  catch (e) { fail(e); if (e.status === 400) alert("Esse desenho ficou longe demais da casa ou grande demais. Desenhe de novo."); drawnKey = ""; }
+  busy = false; refresh();
+}
+function stopDraw() { drawing = false; $("redraw").style.display = ""; $("finish").style.display = "none"; $("cancel").style.display = "none"; if (map) map.getContainer().style.cursor = ""; }
+$("redraw").onclick = () => { const l = lead(); if (!l || !l.geo || !canEdit()) return; select(-1); drawing = true; drawPts = []; clearPoly(); setTag([]);
+  $("redraw").style.display = "none"; $("finish").style.display = ""; $("cancel").style.display = ""; map.getContainer().style.cursor = "crosshair"; };
+$("cancel").onclick = () => { stopDraw(); const l = lead(); drawnKey = ""; if (l && l.polygon) { drawnKey = JSON.stringify(l.polygon); drawPoly(l.polygon, canEdit()); } };
 $("finish").onclick = async () => { if (drawPts.length < 3) { $("areatag").textContent = "Marque pelo menos 3 cantos"; return; } const pts = drawPts.slice(); stopDraw(); drawPoly(pts, true); await savePoly(pts); };
 
 function side() {
   const l = lead(); if (!l) return closeLead();
-  // mapa: centraliza uma vez quando o endereço estiver localizado
-  if (l.geo && centeredFor !== l.id) { centeredFor = l.id;
-    setPin(l);
-    if (l.polygon) { drawPoly(l.polygon, true); map.fitBounds(L.latLngBounds(l.polygon.concat([[l.geo.lat, l.geo.lng]])), { padding: [70, 70], maxZoom: maxZ }); }
-    else map.setView([l.geo.lat, l.geo.lng], maxZ); }
+  const edit = canEdit();
+  if (mapReady) {
+    // centraliza uma vez, quando o endereço estiver localizado
+    if (l.geo && centeredFor !== l.id) { centeredFor = l.id; setPin(l);
+      if (l.polygon) map.fitBounds(L.latLngBounds(l.polygon.concat([[l.geo.lat, l.geo.lng]])), { padding: [60, 60], maxZoom: maxZ });
+      else map.setView([l.geo.lat, l.geo.lng], maxZ); }
+    // redesenha o contorno quando ele mudou (em outro aparelho, por exemplo), se ninguém está mexendo aqui
+    const key = JSON.stringify(l.polygon || null);
+    if (!drawing && !busy && key !== drawnKey) { drawnKey = key; select(-1); if (l.polygon) drawPoly(l.polygon, edit); else clearPoly(); }
+    if (editPts && !drawing) setTag(editPts);
+  }
+  $("redraw").style.display = edit && !drawing ? "" : "none";
   $("sv").style.display = l.geo ? "" : "none";
   if (l.geo) $("sv").href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${l.geo.lat},${l.geo.lng}`;
   $("nogeo").style.display = l.geo ? "none" : "flex";
   if (!l.geo) $("nogeo").innerHTML = l.status === "novo"
     ? "<div>📍 Procurando a casa no mapa…</div>"
     : `<div>📍 Não achei este endereço até o número da casa.<br><span style="font-size:14px;opacity:.8">${esc(l.address)}</span><br><span style="font-size:14px;opacity:.8">Peça o endereço completo ao cliente, ou digite a área ao lado.</span></div>`;
+  const ae = document.activeElement;
+  if (ae && (ae.id === "sq" || ae.id === "svc")) return; // não atrapalha quem está digitando ou escolhendo
   const e = l.estimate;
   const opts = Object.entries(S.services).map(([k, v]) => `<option value="${esc(k)}" ${k === l.service ? "selected" : ""}>${esc(v)}</option>`).join("");
   const st = { novo: "medindo…", orcado: "pronto para aprovar", enviado: "enviado ao cliente", fechado: "fechado ✅", perdido: "perdido" }[l.status];
-  const active = document.activeElement && document.activeElement.id === "sq";
-  if (active) return; // não atrapalha quem está digitando
   $("side").innerHTML = `<div class="row"><h2>${esc(l.name)}</h2><button class="mini ghost" id="x">✕</button></div>
     <div class="s">${esc(l.address)}</div>
     <div class="s">${l.phone ? esc(l.phone) + " · " : ""}${ago(l.createdAt)} · ${esc(st)}</div>
     ${l.notes ? `<div class="s" style="margin-top:6px">“${esc(l.notes)}”</div>` : ""}
-    <label for="svc">Serviço</label><select id="svc">${opts}</select>
-    <label for="sq">Área (sq ft)</label><input id="sq" type="number" min="1" value="${e.area}">
+    <label for="svc">Serviço</label><select id="svc" ${edit ? "" : "disabled"}>${opts}</select>
+    <label for="sq">Área (sq ft)</label><input id="sq" type="number" min="1" inputmode="numeric" value="${e.area}" ${edit ? "" : "disabled"}>
     <div style="margin:12px 0 4px" class="mut">Preço para o cliente</div><div class="big">${money(e.price)}</div>
     <table>
-      <tr><td>${e.area} sq ft × ${money(e.unitPrice)}/sq ft</td><td>${money(e.price)}</td></tr>
-      <tr><td>Custo previsto (${money(e.unitCost)}/sq ft)</td><td>${money(e.cost)}</td></tr>
+      <tr><td>${e.area} sq ft × ${money2(e.unitPrice)}/sq ft</td><td>${money(e.price)}</td></tr>
+      <tr><td>Custo previsto (${money2(e.unitCost)}/sq ft)</td><td>${money(e.cost)}</td></tr>
       <tr><td><b>Lucro previsto (${Math.round(e.margin * 100)}% sobre o custo)</b></td><td><b>${money(e.profit)}</b></td></tr>
-      <tr><td>Concreto</td><td>${e.concreteYd3} yd³</td></tr>
+      <tr><td>Concreto (com 5% de perda)</td><td>${e.concreteYd3} yd³</td></tr>
     </table>
     <div class="s" style="margin-top:6px">Material: ${e.materials.slice(4).map((m) => `${esc(m.item)} ${m.qty} ${esc(m.unit)}`).join(" · ")}</div>
     <div class="acts">
-      ${l.status === "orcado" || l.status === "novo" ? `<button class="primary" id="send">Aprovar e enviar ao cliente</button>` : ""}
-      ${l.status === "enviado" ? `<button class="primary" id="close">Cliente aceitou — fechou</button><button id="fu2">⏩ Simular 3 dias sem resposta</button>` : ""}
-      ${l.status !== "fechado" && l.status !== "perdido" ? `<button class="ghost" id="lost">Perdido</button>` : ""}
+      ${edit && l.status === "orcado" ? `<button class="primary" id="send">Aprovar e enviar ao cliente</button>` : ""}
+      ${l.status === "novo" ? `<span class="pill warn">Procurando a casa… o botão de enviar aparece em seguida</span>` : ""}
+      ${edit && l.status === "enviado" ? `<button class="primary" id="close">Cliente aceitou — fechou</button><button id="fu2">⏩ Simular 3 dias sem resposta</button>` : ""}
+      ${edit && l.status !== "fechado" && l.status !== "perdido" ? `<button class="ghost" id="lost">Perdido</button>` : ""}
       <a class="btn ghost" href="orcamento.html?id=${encodeURIComponent(l.id)}" target="_blank">Ver orçamento</a>
     </div>
     <div class="s" style="margin-top:10px">Preços de exemplo da planilha Beta — trocar pelos custos reais da empresa.</div>`;
+  const act = (path, data) => api(`/api/leads/${l.id}/${path}`, data).catch(fail);
   $("x").onclick = closeLead;
-  $("svc").onchange = () => api(`/api/leads/${l.id}/service`, { service: $("svc").value });
-  $("sq").onchange = () => { if (+$("sq").value > 0) api(`/api/leads/${l.id}/area`, { sqft: +$("sq").value }); $("sq").blur(); };
-  if ($("send")) $("send").onclick = () => api(`/api/leads/${l.id}/send`, {});
-  if ($("close")) $("close").onclick = () => api(`/api/leads/${l.id}/close`, {});
-  if ($("fu2")) $("fu2").onclick = () => api(`/api/leads/${l.id}/followup`, {});
-  if ($("lost")) $("lost").onclick = () => api(`/api/leads/${l.id}/lost`, {});
+  $("svc").onchange = () => { act("service", { service: $("svc").value }); $("svc").blur(); };
+  $("sq").onchange = () => { if (+$("sq").value > 0) act("area", { sqft: +$("sq").value }); $("sq").blur(); };
+  if ($("send")) $("send").onclick = () => act("send", {});
+  if ($("close")) $("close").onclick = () => act("close", {});
+  if ($("fu2")) $("fu2").onclick = () => act("followup", {});
+  if ($("lost")) $("lost").onclick = () => act("lost", {});
 }
 </script>
 </body></html>

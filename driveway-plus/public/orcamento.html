@@ -17,9 +17,9 @@ td{padding:9px 0;border-bottom:1px solid #f0eee9}td.r,th.r{text-align:right}
 <script>
 (async () => {
   const id = new URLSearchParams(location.search).get("id");
-  const s = await api("/api/state");
-  const l = s.leads.find((x) => x.id === id);
   const d = document.getElementById("doc");
+  let l = null;
+  try { l = await api("/api/estimate/" + encodeURIComponent(id || "")); } catch (e) {}
   if (!l) { d.innerHTML = "<p>Estimate not found.</p>"; return; }
   const e = l.estimate, dt = new Date(l.sentAt || l.createdAt);
   const valid = new Date(dt.getTime() + 30 * 86400000);
@@ -28,7 +28,7 @@ td{padding:9px 0;border-bottom:1px solid #f0eee9}td.r,th.r{text-align:right}
     <p style="margin-top:16px"><b>Prepared for:</b> ${esc(l.name)}<br><span class="mut">${esc(l.address)}</span></p>
     <table><tr><th>Description</th><th class="r">Area</th><th class="r">Price / sq ft</th><th class="r">Total</th></tr>
     <tr><td>${esc(e.label)}<br><span class="mut" style="font-size:13px">${e.thickness}" thick, reinforced with rebar and fiber mesh, forms, expansion joints, finishing and cleanup</span></td>
-    <td class="r">${e.area} sq ft</td><td class="r">${money(e.unitPrice)}</td><td class="r">${money(e.price)}</td></tr></table>
+    <td class="r">${e.area} sq ft</td><td class="r">${money2(e.unitPrice)}</td><td class="r">${money(e.price)}</td></tr></table>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px"><span class="mut">Total</span><span class="tot">${money(e.price)}</span></div>
     <p class="mut" style="font-size:13px;margin-top:18px">Area measured from satellite imagery; final measurement confirmed on site before work begins. Estimate valid until ${valid.toLocaleDateString("en-US")}.</p>
     <p class="mut" style="font-size:12px">Demonstration estimate with sample prices.</p>`;

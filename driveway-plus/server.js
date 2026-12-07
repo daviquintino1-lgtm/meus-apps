@@ -1,5 +1,6 @@
 // Driveway Plus — demonstração: lead → resposta automática → satélite → orçamento → "fechou" → time avisado.
 // Sem dependências: só Node 18+. Estado em memória (some quando o servidor reinicia; "Recomeçar demo" recria).
+// Variáveis opcionais: ADMIN_KEY (senha do painel), BASE_URL, GOOGLE_MAPS_KEY, TWILIO_SID/TWILIO_TOKEN/TWILIO_WHATSAPP_FROM.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -7,6 +8,8 @@ const crypto = require("crypto");
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, "public");
+const ADMIN_KEY = process.env.ADMIN_KEY || "";
+const has = (obj, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(obj, k);
 
 // ---------- Tabela de preços (planilha Driveway_plus_estimate Beta — VALORES DE EXEMPLO) ----------
 const SERVICES = {
@@ -20,35 +23,37 @@ const SERVICES = {
 };
 const DEFAULT_SQFT = { "Driveway 4in": 600, "Driveway 6in": 600, "Walkway": 120, "Patio 4in": 300,
   "Stamped Concrete": 300, "Retaining Wall": 100, "Fire Pit": 35 };
+const MAX_SQFT = 50000;
 
 const r2 = (n) => Math.round(n * 100) / 100;
+const ceilClean = (n) => Math.ceil(Math.round(n * 1e6) / 1e6);   // tira o erro de ponto flutuante antes de arredondar para cima
 
 function estimate(service, sqft) {
-  const s = SERVICES[service] || SERVICES["Driveway 4in"];
-  const area = Math.max(0, Math.round(sqft));
+  const s = has(SERVICES, service) ? SERVICES[service] : SERVICES["Driveway 4in"];
+  const area = Math.min(MAX_SQFT, Math.max(0, Math.round(+sqft || 0)));
   const yd3 = (area * s.thickness / 12) / 27;
-  const dry = yd3 * 1.05;                       // volume seco (planilha)
+  const dry = yd3 * 1.05;                       // volume com 5% de perda (planilha)
   const cimento = dry / 7, areia = dry * 2 / 7, brita = dry * 4 / 7;
   const cost = area * s.cost;
   const price = cost * (1 + s.margin);
   return {
     service, label: s.label, area, thickness: s.thickness, unitCost: s.cost, margin: s.margin,
     unitPrice: r2(s.cost * (1 + s.margin)), cost: r2(cost), price: r2(price), profit: r2(price - cost),
-    concreteYd3: r2(yd3),
+    concreteYd3: r2(dry),                       // o que o caminhão leva (com a perda)
     materials: [
-      { item: "Concreto (pronto)", qty: r2(yd3 * 1.05), unit: "yd³" },
-      { item: "Cimento", qty: Math.ceil(cimento * 27), unit: "sacos", mix: true },
+      { item: "Concreto (pronto)", qty: r2(dry), unit: "yd³" },
+      { item: "Cimento", qty: ceilClean(cimento * 27), unit: "sacos", mix: true },
       { item: "Areia", qty: r2(areia * 1.35), unit: "ton", mix: true },
       { item: "Brita", qty: r2(brita * 1.5), unit: "ton", mix: true },
       { item: "Rebar", qty: area, unit: "ft" },
-      { item: "Form lumber", qty: Math.ceil(area * 0.25), unit: "ft" },
-      { item: "Fibermesh", qty: Math.ceil(yd3), unit: "sacos" },
-      { item: "Expansion joint", qty: Math.ceil(area * 0.25), unit: "ft" },
+      { item: "Form lumber", qty: ceilClean(area * 0.25), unit: "ft" },
+      { item: "Fibermesh", qty: ceilClean(yd3), unit: "sacos" },
+      { item: "Expansion joint", qty: ceilClean(area * 0.25), unit: "ft" },
     ],
   };
 }
 
-// ---------- Geometria: área de um polígono lat/lng em sq ft ----------
+// ---------- Geometria ----------
 function polygonSqft(poly) {
   if (!poly || poly.length < 3) return 0;
   const lat0 = poly.reduce((a, p) => a + p[0], 0) / poly.length * Math.PI / 180;
@@ -61,32 +66,47 @@ function polygonSqft(poly) {
   }
   return Math.abs(a) / 2 * 10.7639;
 }
+function meters(a, b) {
+  const la = (a[0] + b[0]) / 2 * Math.PI / 180, R = 6371008.8;
+  return Math.hypot((b[1] - a[1]) * Math.PI / 180 * R * Math.cos(la), (b[0] - a[0]) * Math.PI / 180 * R);
+}
 function rectAround(lat, lng, sqft) {
-  // retângulo ~1:2 (largura x comprimento) com a área pedida, um pouco à frente do ponto da casa
+  // retângulo ~1:2 centrado no ponto do endereço; o dono ajusta em cima da foto
   const m2 = sqft / 10.7639, w = Math.sqrt(m2 / 2), l = w * 2;
   const dLat = (m) => m / 111320, dLng = (m) => m / (111320 * Math.cos(lat * Math.PI / 180));
-  const cLat = lat - dLat(8);
   return [
-    [cLat + dLat(l / 2), lng - dLng(w / 2)], [cLat + dLat(l / 2), lng + dLng(w / 2)],
-    [cLat - dLat(l / 2), lng + dLng(w / 2)], [cLat - dLat(l / 2), lng - dLng(w / 2)],
+    [lat + dLat(l / 2), lng - dLng(w / 2)], [lat + dLat(l / 2), lng + dLng(w / 2)],
+    [lat - dLat(l / 2), lng + dLng(w / 2)], [lat - dLat(l / 2), lng - dLng(w / 2)],
   ];
+}
+// valida um contorno vindo do navegador: números de verdade, perto da casa, área com limite
+function cleanPolygon(raw, geo) {
+  if (!Array.isArray(raw) || raw.length < 3 || raw.length > 60) return null;
+  const poly = raw.map((q) => Array.isArray(q) ? [+q[0], +q[1]] : [NaN, NaN]);
+  if (poly.some(([a, b]) => !isFinite(a) || !isFinite(b) || Math.abs(a) > 90 || Math.abs(b) > 180)) return null;
+  if (geo && poly.some((p) => meters(p, [geo.lat, geo.lng]) > 1000)) return null;
+  const a = polygonSqft(poly);
+  if (!isFinite(a) || a < 1 || a > MAX_SQFT) return null;
+  return poly;
 }
 
 // ---------- Endereço → coordenadas ----------
 async function geocode(address) {
-  if (process.env.FAKE_GEO) { const [lat, lng] = process.env.FAKE_GEO.split(",").map(Number); return { lat, lng, display: address }; } // só para teste local
+  if (process.env.FAKE_GEO) { // só para teste local (FAKE_GEO_DELAY simula a busca demorando)
+    if (process.env.FAKE_GEO_DELAY) await new Promise((r) => setTimeout(r, +process.env.FAKE_GEO_DELAY));
+    const [lat, lng] = process.env.FAKE_GEO.split(",").map(Number); return { lat, lng, display: address }; }
+  if (!address) return null;
   const tries = [
-    async () => {
+    async () => { // OpenStreetMap: quando acha o número, costuma cair em cima da casa
+      const u = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=us&q=" + encodeURIComponent(address);
+      const j = await (await fetch(u, { headers: { "User-Agent": "driveway-plus-demo/1.0" }, signal: AbortSignal.timeout(7000) })).json();
+      return j[0] && j[0].address && j[0].address.house_number && { lat: +j[0].lat, lng: +j[0].lon, display: j[0].display_name };
+    },
+    async () => { // Censo dos EUA: acha quase todo endereço, mas o ponto cai na rua em frente
       const u = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address=" + encodeURIComponent(address);
-      const j = await (await fetch(u, { signal: AbortSignal.timeout(8000) })).json();
+      const j = await (await fetch(u, { signal: AbortSignal.timeout(7000) })).json();
       const m = j?.result?.addressMatches?.[0];
       return m && { lat: m.coordinates.y, lng: m.coordinates.x, display: m.matchedAddress };
-    },
-    async () => {
-      const u = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=us&q=" + encodeURIComponent(address);
-      const j = await (await fetch(u, { headers: { "User-Agent": "driveway-plus-demo/1.0" }, signal: AbortSignal.timeout(8000) })).json();
-      // só aceita se achou o número da casa; cidade ou rua sozinha deixaria o mapa longe da casa
-      return j[0] && j[0].address && j[0].address.house_number && { lat: +j[0].lat, lng: +j[0].lon, display: j[0].display_name };
     },
   ];
   for (const t of tries) { try { const g = await t(); if (g) return g; } catch (e) { /* tenta o próximo */ } }
@@ -100,9 +120,10 @@ async function googleTiles() {
   if (!key) return {};
   if (gSession && gSession.until > Date.now()) return { session: gSession.session, key };
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (process.env.BASE_URL) headers.Referer = process.env.BASE_URL.replace(/\/?$/, "/"); // para chave restrita por site
     const r = await fetch("https://tile.googleapis.com/v1/createSession?key=" + encodeURIComponent(key), {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mapType: "satellite", language: "en-US", region: "US" }), signal: AbortSignal.timeout(8000) });
+      method: "POST", headers, body: JSON.stringify({ mapType: "satellite", language: "en-US", region: "US" }), signal: AbortSignal.timeout(8000) });
     const j = await r.json();
     if (!j.session) { console.error("google tiles", JSON.stringify(j).slice(0, 300)); return {}; }
     gSession = { session: j.session, until: Math.min(Number(j.expiry) * 1000 || 0, Date.now() + 7 * DAY) - 3600000 };
@@ -118,25 +139,28 @@ async function sendWhatsApp(phone, text) {
   if (digits.length < 10) return;
   const to = "whatsapp:+" + (digits.length === 10 ? "1" + digits : digits);
   try {
-    await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW.sid}/Messages.json`, {
+    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW.sid}/Messages.json`, {
       method: "POST",
       headers: { Authorization: "Basic " + Buffer.from(TW.sid + ":" + TW.token).toString("base64"),
         "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ From: TW.from, To: to, Body: text }),
     });
+    if (!r.ok) console.error("twilio", r.status, (await r.text()).slice(0, 300));
   } catch (e) { console.error("twilio", e.message); }
 }
 
 // ---------- Estado ----------
 const ROLES = { dono: "Dono", compras: "Compras", motorista: "Motorista", equipe: "Equipe" };
+const LIMITS = { leads: 300, team: 60, messages: 4000 };
 let S;
-const id = () => crypto.randomBytes(4).toString("hex");
+const id = () => crypto.randomBytes(5).toString("hex");
 const now = () => Date.now();
 const DAY = 86400000;
 
 function msg(to, text, extra = {}) {
   const m = { id: id(), to, text, at: now(), ...extra };
   S.messages.push(m);
+  if (S.messages.length > LIMITS.messages) S.messages.splice(0, S.messages.length - LIMITS.messages);
   if (to.startsWith("membro:")) { const mem = S.team.find((x) => "membro:" + x.id === to); if (mem) sendWhatsApp(mem.phone, text); }
   if (to.startsWith("cliente:")) { const l = S.leads.find((x) => "cliente:" + x.id === to); if (l) sendWhatsApp(l.phone, text); }
   return m;
@@ -166,46 +190,55 @@ function seed() {
   locateSeeds(S);
 }
 async function locateSeeds(state) {
-  for (const l of state.leads) {
+  await Promise.all(state.leads.map(async (l) => {
     const g = await geocode(l.address);
-    if (state !== S) return;                 // a demo foi recomeçada no meio
-    if (g) { l.geo = g; l.polygon = rectAround(g.lat, g.lng, l.areaSqft); }
-  }
-  push();
+    if (state !== S || !g) return;           // a demo foi recomeçada no meio, ou não achou
+    l.geo = g; l.polygon = rectAround(g.lat, g.lng, l.areaSqft);
+  }));
+  if (state === S) push();
 }
 seed();
 
 // ---------- Fluxos ----------
 const money = (n) => "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
 
-async function newLead(b) {
+function newLead(b) {
+  if (S.leads.length >= LIMITS.leads) return null;
+  const service = has(SERVICES, b.service) ? b.service : "Driveway 4in";
   const l = { id: id(), name: String(b.name || "").trim().slice(0, 80) || "Cliente", phone: String(b.phone || "").trim().slice(0, 30),
     email: String(b.email || "").trim().slice(0, 120), address: String(b.address || "").trim().slice(0, 200),
-    service: SERVICES[b.service] ? b.service : "Driveway 4in", notes: String(b.notes || "").trim().slice(0, 500),
+    service, notes: String(b.notes || "").trim().slice(0, 500),
     source: b.source === "Telefone" ? "Telefone" : "Site", createdAt: now(), status: "novo", geo: null, polygon: null };
-  const hint = +b.sqft > 0 ? Math.min(Math.round(+b.sqft), 20000) : DEFAULT_SQFT[l.service];
-  l.areaSqft = hint; l.estimate = estimate(l.service, hint);
+  const hint = +b.sqft > 0 ? Math.min(Math.round(+b.sqft), 20000) : DEFAULT_SQFT[service];
+  l.areaSqft = hint; l.estimate = estimate(service, hint);
   S.leads.push(l);
   const first = l.name.split(" ")[0];
-  msg("cliente:" + l.id, `Hi ${first}! ${l.source === "Telefone" ? "Thanks for calling Driveway Plus. 👋\nHere's a summary of your request" : "Thanks for contacting Driveway Plus. 👋\nWe got your request"} for a ${SERVICES[l.service].label.toLowerCase()} at ${l.address}.\nWe're already looking at your property on the satellite map and preparing your estimate. You'll get it here shortly.`);
-  toOwner(`🆕 Lead novo (${l.source === "Telefone" ? "por telefone" : "pelo site"}): ${l.name} — ${SERVICES[l.service].label} em ${l.address}. Já mandei a confirmação ao cliente e estou medindo pelo satélite.`);
+  msg("cliente:" + l.id, `Hi ${first}! ${l.source === "Telefone" ? "Thanks for calling Driveway Plus. 👋\nHere's a summary of your request" : "Thanks for contacting Driveway Plus. 👋\nWe got your request"} for a ${SERVICES[service].label.toLowerCase()} at ${l.address}.\nWe're already looking at your property on the satellite map and preparing your estimate. You'll get it here shortly.`);
+  toOwner(`🆕 Lead novo (${l.source === "Telefone" ? "por telefone" : "pelo site"}): ${l.name} — ${SERVICES[service].label} em ${l.address}. Já mandei a confirmação ao cliente e estou medindo pelo satélite.`);
   push();
-  const g = await geocode(l.address);
-  if (g) { l.geo = g; l.polygon = rectAround(g.lat, g.lng, hint); }
-  l.status = "orcado";
-  toOwner(`📐 Orçamento pré-pronto para ${l.name}: ~${hint} sq ft, ${money(l.estimate.price)}. ${g ? "Confira o contorno no satélite e aprove." : "Não achei o endereço no mapa — confira a medida."}`, { leadId: l.id, buttons: ["Aprovar e enviar"] });
-  push();
+  locateLead(S, l, hint);                    // em segundo plano: a resposta ao cliente não espera o mapa
   return l;
+}
+async function locateLead(state, l, hint) {
+  const g = await geocode(l.address);
+  if (state !== S || !S.leads.includes(l)) return;   // demo recomeçada no meio
+  if (g && !l.geo) { l.geo = g; if (!l.polygon) l.polygon = rectAround(g.lat, g.lng, hint); }
+  if (l.status === "novo") {                         // só muda se ninguém mexeu nele enquanto procurava
+    l.status = "orcado";
+    toOwner(`📐 Orçamento pré-pronto para ${l.name}: ~${l.estimate.area} sq ft, ${money(l.estimate.price)}. ${g ? "Confira o contorno no satélite e aprove." : "Não achei o endereço no mapa até o número — confira a medida."}`, { leadId: l.id, buttons: ["Aprovar e enviar"] });
+  }
+  push();
 }
 
 function recalc(l) { l.estimate = estimate(l.service, l.areaSqft); }
 
 function sendEstimate(l) {
-  if (l.status === "fechado") return;
+  if (l.status !== "novo" && l.status !== "orcado") return false;   // já enviado, fechado ou perdido
   l.status = "enviado"; l.sentAt = now(); l.followups = [];
   const link = `${S.base}/orcamento.html?id=${l.id}`;
   msg("cliente:" + l.id, `Hi ${l.name.split(" ")[0]}, your estimate is ready: ${l.estimate.label}, about ${l.estimate.area} sq ft — ${money(l.estimate.price)}.\nSee the details here: ${link}\nReply YES to schedule.`, { leadId: l.id, buttons: ["YES, schedule it"], link });
   toOwner(`📤 Orçamento enviado para ${l.name} (${money(l.estimate.price)}). Se ele não responder, eu faço o follow-up.`);
+  return true;
 }
 
 function followUp(l) {
@@ -218,7 +251,8 @@ function followUp(l) {
 }
 
 function closeDeal(l, date) {
-  if (l.status === "fechado") return;
+  if (l.status !== "enviado" && l.status !== "orcado") return;
+  if (S.jobs.some((j) => j.leadId === l.id)) return;       // nunca duas obras para o mesmo cliente
   l.status = "fechado"; l.closedAt = now();
   const d = date || new Date(now() + 3 * DAY).toISOString().slice(0, 10);
   const job = { id: id(), leadId: l.id, date: d, status: "agendada", confirmations: {}, createdAt: now() };
@@ -246,12 +280,13 @@ function answer(m, ans) {
     msg(m.to, ans, { mine: true });
     if (l && /yes/i.test(ans)) closeDeal(l);
   } else if (m.leadId && /aprovar/i.test(ans)) {
-    const l = S.leads.find((x) => x.id === m.leadId); if (l) sendEstimate(l);
+    const l = S.leads.find((x) => x.id === m.leadId);
+    if (l && !sendEstimate(l)) msg(m.to, `Esse orçamento já foi ${l.status === "enviado" ? "enviado" : l.status} pelo painel.`);
   } else if (m.jobId) {
     const job = S.jobs.find((j) => j.id === m.jobId); const who = m.to.slice(7);
     const mem = S.team.find((x) => x.id === who);
     msg(m.to, ans, { mine: true });
-    if (job) {
+    if (job && has(job.confirmations, who)) {
       const ok = /✅/.test(ans);
       job.confirmations[who] = ok ? "ok" : "problema";
       const nm = S.leads.find((x) => x.id === job.leadId)?.name;
@@ -261,10 +296,13 @@ function answer(m, ans) {
   }
 }
 
-// ---------- Visão pública do estado ----------
-function view() {
-  const leads = S.leads.map((l) => ({ ...l, label: SERVICES[l.service].label,
-    daysSinceSent: l.sentAt ? Math.floor((now() - l.sentAt) / DAY) : null }));
+// ---------- Visão do estado (telefone e e-mail só para quem tem a senha) ----------
+function view(admin) {
+  const leads = S.leads.map((l) => {
+    const o = { ...l, label: SERVICES[l.service].label, daysSinceSent: l.sentAt ? Math.floor((now() - l.sentAt) / DAY) : null };
+    if (!admin) { delete o.phone; delete o.email; }
+    return o;
+  });
   const jobs = S.jobs.map((j) => {
     const l = S.leads.find((x) => x.id === j.leadId) || {};
     return { ...j, name: l.name, address: l.address, estimate: l.estimate,
@@ -273,7 +311,8 @@ function view() {
   const weekAgo = now() - 7 * DAY;
   const closed = S.leads.filter((l) => l.status === "fechado" && (l.closedAt || l.createdAt) >= weekAgo);
   const sold = closed.reduce((a, l) => a + l.estimate.price, 0), profit = closed.reduce((a, l) => a + l.estimate.profit, 0);
-  return { leads, jobs, team: S.team, roles: ROLES, services: Object.fromEntries(Object.entries(SERVICES).map(([k, v]) => [k, v.label])),
+  return { admin: !!admin, locked: !!ADMIN_KEY, leads, jobs, team: S.team.map((m) => admin ? m : { ...m, phone: undefined }), roles: ROLES,
+    services: Object.fromEntries(Object.entries(SERVICES).map(([k, v]) => [k, v.label])),
     week: { sold: r2(sold), profit: r2(profit), margin: sold ? r2(profit / sold) : 0, jobs: closed.length,
       leads: S.leads.filter((l) => l.createdAt >= weekAgo).length }, twilio: !!(TW.sid && TW.token && TW.from) };
 }
@@ -282,37 +321,73 @@ function view() {
 const clients = new Set();
 let pending = false;
 function push() { if (pending) return; pending = true; setTimeout(() => { pending = false; for (const c of clients) c.write("data: update\n\n"); }, 80); }
-setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 25000);
+setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 25000).unref();
+
+// ---------- Limite simples por IP para quem cria coisas ----------
+const hits = new Map();
+function tooMany(req, max = 20) {
+  const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+  const t = now(), h = (hits.get(ip) || []).filter((x) => t - x < 60000);
+  h.push(t); hits.set(ip, h);
+  if (hits.size > 5000) hits.clear();
+  return h.length > max;
+}
 
 // ---------- HTTP ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
 function json(res, code, obj) { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); }
 function body(req) {
-  return new Promise((ok) => { let d = ""; req.on("data", (c) => { d += c; if (d.length > 1e5) req.destroy(); }); req.on("end", () => { try { ok(JSON.parse(d || "{}")); } catch { ok({}); } }); });
+  return new Promise((ok) => {
+    let d = "", done = false; const fin = (v) => { if (!done) { done = true; ok(v); } };
+    req.on("data", (c) => { d += c; if (d.length > 1e5) { fin(null); req.destroy(); } });
+    req.on("end", () => { try { fin(JSON.parse(d || "{}")); } catch { fin({}); } });
+    req.on("error", () => fin(null)); req.on("close", () => fin(null));
+  });
+}
+function isAdmin(req, u) {
+  if (!ADMIN_KEY) return true;                               // sem senha configurada: demo aberta
+  const k = String(req.headers["x-admin-key"] || u.searchParams.get("k") || "");
+  return k.length === ADMIN_KEY.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(ADMIN_KEY));
 }
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   const p = u.pathname;
   if (!S.base && req.headers.host) S.base = (req.headers["x-forwarded-proto"] || "http") + "://" + req.headers.host;
+  const admin = isAdmin(req, u);
   try {
     if (p === "/api/events") {
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
       res.write("data: hello\n\n"); clients.add(res); req.on("close", () => clients.delete(res)); return;
     }
-    if (p === "/api/state") return json(res, 200, view());
-    if (p === "/api/gtiles") return json(res, 200, await googleTiles());
-    if (p === "/api/geotest") return json(res, 200, await geocode(String(u.searchParams.get("address") || "").slice(0, 200)));
+    if (p === "/api/state") return json(res, 200, view(admin));
+    if (p === "/api/whoami") return json(res, 200, { admin, locked: !!ADMIN_KEY });
+    if (p === "/api/gtiles") return json(res, 200, admin ? await googleTiles() : {});
+    if (p === "/api/geotest") return admin ? json(res, 200, await geocode(String(u.searchParams.get("address") || "").slice(0, 200))) : json(res, 401, {});
+    let m;
+    if ((m = p.match(/^\/api\/estimate\/(\w+)$/))) {           // só o necessário para a página do orçamento
+      const l = S.leads.find((x) => x.id === m[1]); if (!l) return json(res, 404, {});
+      return json(res, 200, { id: l.id, name: l.name, address: l.address, sentAt: l.sentAt, createdAt: l.createdAt, estimate: l.estimate });
+    }
     if (p === "/api/messages") {
       const to = u.searchParams.get("to") || "";
-      return json(res, 200, S.messages.filter((m) => m.to === to));
+      const known = to.startsWith("membro:") ? S.team.some((x) => "membro:" + x.id === to) : S.leads.some((x) => "cliente:" + x.id === to);
+      return json(res, 200, { known, messages: S.messages.filter((mm) => mm.to === to) });
     }
     if (req.method === "POST") {
       const b = await body(req);
-      let m;
-      if (p === "/api/leads") { const l = await newLead(b); return json(res, 200, { id: l.id }); }
+      if (!b || typeof b !== "object") return json(res, 413, { error: "grande demais" });
+      if (p === "/api/leads") {
+        if (tooMany(req)) return json(res, 429, { error: "devagar" });
+        if (b.source === "Telefone" && !admin) return json(res, 401, { error: "senha" });
+        const l = newLead(b); if (!l) return json(res, 507, { error: "cheio" });
+        return json(res, 200, { id: l.id });
+      }
       if (p === "/api/team") {
-        const role = ROLES[b.role] ? b.role : "equipe";
+        if (tooMany(req)) return json(res, 429, { error: "devagar" });
+        if (S.team.length >= LIMITS.team) return json(res, 507, { error: "cheio" });
+        const role = has(ROLES, b.role) ? b.role : "equipe";
+        if (role === "dono" && !admin) return json(res, 401, { error: "senha" });
         const mem = { id: id(), name: String(b.name || "").trim().slice(0, 60) || "Sem nome", phone: String(b.phone || "").trim().slice(0, 30), role, joinedAt: now() };
         S.team.push(mem);
         msg("membro:" + mem.id, `Bem-vindo ao time Driveway Plus, ${mem.name.split(" ")[0]}! 🎉\nVocê entrou como ${ROLES[role]}. A partir de agora você recebe aqui tudo o que é do seu setor.`);
@@ -320,29 +395,32 @@ const server = http.createServer(async (req, res) => {
         push(); return json(res, 200, { id: mem.id });
       }
       if ((m = p.match(/^\/api\/leads\/(\w+)\/(\w+)$/))) {
+        if (!admin) return json(res, 401, { error: "senha" });
         const l = S.leads.find((x) => x.id === m[1]); if (!l) return json(res, 404, { error: "não achei" });
         const act = m[2];
-        if (act === "polygon" && Array.isArray(b.polygon) && b.polygon.length >= 3 && b.polygon.length < 50) {
-          const poly = b.polygon.map((q) => [+q[0], +q[1]]).filter((q) => isFinite(q[0]) && isFinite(q[1]));
-          if (poly.length >= 3) { l.polygon = poly; l.areaSqft = Math.round(polygonSqft(poly)); recalc(l); }
-        } else if (act === "area" && +b.sqft > 0) { l.areaSqft = Math.min(Math.round(+b.sqft), 50000); recalc(l); }
-        else if (act === "service" && SERVICES[b.service]) { l.service = b.service; recalc(l); }
+        if (act === "polygon") {
+          const poly = cleanPolygon(b.polygon, l.geo);
+          if (!poly) return json(res, 400, { error: "contorno inválido" });
+          l.polygon = poly; l.areaSqft = Math.round(polygonSqft(poly)); l.manualArea = false; recalc(l);
+        } else if (act === "area" && +b.sqft > 0) { l.areaSqft = Math.min(Math.round(+b.sqft), MAX_SQFT); l.manualArea = true; recalc(l); }
+        else if (act === "service" && has(SERVICES, b.service)) { l.service = b.service; recalc(l); }
         else if (act === "send") sendEstimate(l);
         else if (act === "followup") followUp(l);
         else if (act === "close") closeDeal(l, /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : null);
-        else if (act === "lost") l.status = "perdido";
-        push(); return json(res, 200, view().leads.find((x) => x.id === l.id));
+        else if (act === "lost") { if (l.status !== "fechado") l.status = "perdido"; }
+        push(); return json(res, 200, view(true).leads.find((x) => x.id === l.id));
       }
       if ((m = p.match(/^\/api\/messages\/(\w+)\/answer$/))) {
         const mm = S.messages.find((x) => x.id === m[1]); if (!mm) return json(res, 404, {});
         answer(mm, String(b.answer || "")); push(); return json(res, 200, { ok: true });
       }
-      if (p === "/api/reset") { seed(); push(); return json(res, 200, { ok: true }); }
+      if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); seed(); push(); return json(res, 200, { ok: true }); }
       return json(res, 404, { error: "rota" });
     }
     // estáticos
-    const f = path.normalize(path.join(PUBLIC, p === "/" ? "index.html" : decodeURIComponent(p)));
-    if (!f.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
+    let rel; try { rel = decodeURIComponent(p); } catch { res.writeHead(400); return res.end(); }
+    const f = path.normalize(path.join(PUBLIC, p === "/" ? "index.html" : rel));
+    if (!f.startsWith(PUBLIC + path.sep) || f.includes("\0")) { res.writeHead(403); return res.end(); }
     fs.readFile(f, (err, data) => {
       if (err) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("404"); }
       res.writeHead(200, { "Content-Type": TYPES[path.extname(f)] || "application/octet-stream", "Cache-Control": "no-cache" });
@@ -351,4 +429,4 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { console.error(e); json(res, 500, { error: "erro" }); }
 });
 if (require.main === module) server.listen(PORT, () => console.log("Driveway Plus demo na porta " + PORT));
-module.exports = { estimate, polygonSqft, rectAround, server };
+module.exports = { estimate, polygonSqft, rectAround, cleanPolygon, server };
