@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WhatsApp (demo) — Driveway Plus</title><link rel="stylesheet" href="app.css">
+<style>
+body{background:#efe7de}
+.wa-top{background:#075e54;color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:2}
+.wa-top .av{width:38px;height:38px;border-radius:50%;background:var(--orange);display:grid;place-items:center;font-weight:800;flex:none}
+.wa-top select{width:auto;max-width:48%;margin-left:auto;padding:6px 8px;font-size:13px;border-radius:7px}
+.chat{max-width:560px;margin:0 auto;padding:12px 10px 40px;display:flex;flex-direction:column;gap:6px}
+.b{max-width:85%;padding:8px 10px 6px;border-radius:9px;background:#fff;white-space:pre-wrap;word-wrap:break-word;font-size:15px;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.b.me{align-self:flex-end;background:#d9fdd3}
+.b .t{font-size:11px;color:#777;text-align:right;margin-top:2px}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.btns button{background:#fff;border:1px solid #cfe9d8;color:#0a7c5a;padding:8px 12px;border-radius:18px;font-size:14px}
+.btns button:disabled{opacity:.45}
+.note{text-align:center;font-size:12px;background:#fff7d6;color:#6b5a00;border-radius:8px;padding:6px 10px;align-self:center;max-width:90%}
+</style></head>
+<body>
+<div class="wa-top"><div class="av">D+</div><div><b id="who">Driveway Plus</b><br><small id="sub" style="opacity:.8">WhatsApp</small></div>
+<select id="pick" aria-label="Ver o celular de"></select></div>
+<div id="chat" class="chat"></div>
+<script src="common.js"></script>
+<script>
+const qs = new URLSearchParams(location.search);
+const quem = qs.get("quem") || "";
+const chat = document.getElementById("chat");
+let lastCount = -1;
+
+async function fillPicker() {
+  const s = await api("/api/state");
+  const pick = document.getElementById("pick");
+  const opts = [["", "Ver celular de…"]]
+    .concat(s.team.map((m) => ["membro:" + m.id, `${m.name} · ${s.roles[m.role]}`]))
+    .concat(s.leads.filter((l) => !l.demo).map((l) => ["cliente:" + l.id, `Cliente: ${l.name}`]));
+  pick.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}" ${v === quem ? "selected" : ""}>${esc(t)}</option>`).join("");
+  pick.onchange = () => { if (pick.value) location.search = "?quem=" + encodeURIComponent(pick.value); };
+  if (quem.startsWith("membro:")) { const m = s.team.find((x) => "membro:" + x.id === quem); if (m) { document.getElementById("who").textContent = "Driveway Plus — time"; document.getElementById("sub").textContent = `Celular de ${m.name} (${s.roles[m.role]})`; } }
+  if (quem.startsWith("cliente:")) { const l = s.leads.find((x) => "cliente:" + x.id === quem); if (l) document.getElementById("sub").textContent = `Phone of ${l.name}`; }
+  if (!quem) chat.innerHTML = '<div class="note">Escolha no menu acima de quem é o celular que você quer ver.</div>';
+}
+
+function linkify(t) { return esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
+
+async function load() {
+  if (!quem) return;
+  const ms = await api("/api/messages?to=" + encodeURIComponent(quem));
+  const html = ['<div class="note">Demonstração: estas são as mensagens que chegariam no WhatsApp desta pessoa.</div>']
+    .concat(ms.map((m) => `<div class="b ${m.mine ? "me" : ""}">${linkify(m.text)}${
+      m.buttons && !m.mine ? `<div class="btns">${m.buttons.map((b) => `<button data-m="${esc(m.id)}" data-a="${esc(b)}" ${m.answered ? "disabled" : ""}>${esc(b)}</button>`).join("")}</div>` : ""
+    }<div class="t">${new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${m.answered ? " · respondido" : ""}</div></div>`));
+  chat.innerHTML = html.join("");
+  if (ms.length !== lastCount) { window.scrollTo(0, document.body.scrollHeight); if (lastCount >= 0 && navigator.vibrate) navigator.vibrate(120); lastCount = ms.length; }
+}
+chat.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-m]"); if (!b) return;
+  b.disabled = true; await api(`/api/messages/${b.dataset.m}/answer`, { answer: b.dataset.a });
+});
+fillPicker(); load();
+live(() => { load(); });
+</script>
+</body></html>

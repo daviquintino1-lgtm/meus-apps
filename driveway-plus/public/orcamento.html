@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estimate — Driveway Plus</title><link rel="stylesheet" href="app.css">
+<style>
+.doc{max-width:720px;margin:18px auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:26px}
+.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:3px solid var(--orange);padding-bottom:14px}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px}
+th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut);border-bottom:1px solid var(--line);padding:6px 0}
+td{padding:9px 0;border-bottom:1px solid #f0eee9}td.r,th.r{text-align:right}
+.tot{font-size:26px;font-weight:800;color:var(--navy)}
+@media print{body{background:#fff}.np{display:none}.doc{border:0;margin:0}}
+</style></head>
+<body>
+<div id="doc" class="doc"><p class="mut">Loading…</p></div>
+<div class="np" style="text-align:center;margin-bottom:24px"><button class="dark" onclick="print()">Save as PDF / Print</button></div>
+<script src="common.js"></script>
+<script>
+(async () => {
+  const id = new URLSearchParams(location.search).get("id");
+  const s = await api("/api/state");
+  const l = s.leads.find((x) => x.id === id);
+  const d = document.getElementById("doc");
+  if (!l) { d.innerHTML = "<p>Estimate not found.</p>"; return; }
+  const e = l.estimate, dt = new Date(l.sentAt || l.createdAt);
+  const valid = new Date(dt.getTime() + 30 * 86400000);
+  d.innerHTML = `<div class="hd"><div class="brand"><div class="logo">D+</div><div>Driveway Plus<br><small class="mut" style="font-weight:400">Concrete driveways · patios · walkways<br>Metro Atlanta, GA</small></div></div>
+    <div style="text-align:right"><b>ESTIMATE</b><br><span class="mut">#${esc(l.id.toUpperCase())}</span><br><span class="mut">${dt.toLocaleDateString("en-US")}</span></div></div>
+    <p style="margin-top:16px"><b>Prepared for:</b> ${esc(l.name)}<br><span class="mut">${esc(l.address)}</span></p>
+    <table><tr><th>Description</th><th class="r">Area</th><th class="r">Price / sq ft</th><th class="r">Total</th></tr>
+    <tr><td>${esc(e.label)}<br><span class="mut" style="font-size:13px">${e.thickness}" thick, reinforced with rebar and fiber mesh, forms, expansion joints, finishing and cleanup</span></td>
+    <td class="r">${e.area} sq ft</td><td class="r">${money(e.unitPrice)}</td><td class="r">${money(e.price)}</td></tr></table>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px"><span class="mut">Total</span><span class="tot">${money(e.price)}</span></div>
+    <p class="mut" style="font-size:13px;margin-top:18px">Area measured from satellite imagery; final measurement confirmed on site before work begins. Estimate valid until ${valid.toLocaleDateString("en-US")}.</p>
+    <p class="mut" style="font-size:12px">Demonstration estimate with sample prices.</p>`;
+})();
+</script>
+</body></html>

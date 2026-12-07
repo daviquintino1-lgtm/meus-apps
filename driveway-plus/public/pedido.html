@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Free estimate — Driveway Plus</title><link rel="stylesheet" href="app.css"></head>
+<body>
+<div class="top"><div class="brand"><div class="logo">D+</div><div>Driveway Plus<br><small>Concrete driveways · patios · walkways</small></div></div></div>
+<div class="wrap">
+  <div id="form" class="card">
+    <h2 style="margin:0 0 4px">Get a free estimate</h2>
+    <p class="mut" style="margin:0 0 6px">Tell us about your project. We'll reply on WhatsApp in minutes.</p>
+    <label for="name">Name</label><input id="name" autocomplete="name">
+    <label for="phone">Phone (WhatsApp)</label><input id="phone" type="tel" autocomplete="tel" placeholder="(404) 555-0123">
+    <label for="address">Property address</label><input id="address" autocomplete="street-address" placeholder="123 Main St, Marietta, GA 30060">
+    <label for="service">Service</label>
+    <select id="service">
+      <option value="Driveway 4in">Concrete driveway</option>
+      <option value="Driveway 6in">Heavy-duty driveway (6")</option>
+      <option value="Walkway">Walkway</option>
+      <option value="Patio 4in">Patio</option>
+      <option value="Stamped Concrete">Stamped concrete</option>
+      <option value="Retaining Wall">Retaining wall</option>
+      <option value="Fire Pit">Fire pit</option>
+    </select>
+    <label for="sqft">Approximate size in sq ft <span class="mut" style="font-weight:400">(optional)</span></label><input id="sqft" type="number" min="1" inputmode="numeric" placeholder="We can measure it for you">
+    <label for="notes">Anything else? <span class="mut" style="font-weight:400">(optional)</span></label><textarea id="notes" placeholder="Replace old cracked driveway"></textarea>
+    <div id="err" class="err"></div>
+    <button id="go" class="primary full" style="margin-top:16px">Request my estimate</button>
+  </div>
+  <div id="done" class="card" style="display:none;text-align:center">
+    <div style="font-size:42px">✅</div>
+    <h2 style="margin:6px 0">Request received!</h2>
+    <p class="mut">We just sent you a message on WhatsApp and we're measuring your property on the satellite map.</p>
+    <a id="wa" class="btn dark full" href="#">Open the WhatsApp conversation (demo)</a>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+const $ = (i) => document.getElementById(i);
+["name", "phone", "address"].forEach((i) => $(i).addEventListener("input", () => ($("err").textContent = "")));
+$("go").onclick = async () => {
+  const d = { name: $("name").value.trim(), phone: $("phone").value.trim(), address: $("address").value.trim(),
+    service: $("service").value, sqft: $("sqft").value, notes: $("notes").value.trim() };
+  if (!d.name) return ($("err").textContent = "Enter your name.");
+  if (!d.address || d.address.length < 6) return ($("err").textContent = "Enter the property address.");
+  $("go").disabled = true; $("go").textContent = "Sending…";
+  try {
+    const r = await api("/api/leads", d);
+    $("wa").href = "celular.html?quem=cliente:" + encodeURIComponent(r.id);
+    $("form").style.display = "none"; $("done").style.display = "block";
+  } catch (e) { $("err").textContent = "Couldn't send. Try again."; $("go").disabled = false; $("go").textContent = "Request my estimate"; }
+};
+</script>
+</body></html>

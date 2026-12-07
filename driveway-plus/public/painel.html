@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel — Driveway Plus</title><link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+body{font-size:16px}
+.top{padding:12px 20px}
+.top .r{display:flex;align-items:center;gap:14px}
+.livedot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#3ddc84;margin-right:6px;animation:p 2s infinite}
+@keyframes p{50%{opacity:.35}}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding:14px 20px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.sec{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px;min-height:230px}
+.sec h3{margin:0 0 10px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.sec h3 .n{background:var(--navy);color:#fff;border-radius:99px;font-size:12px;padding:2px 9px}
+.it{border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin-bottom:8px;background:#fbfaf8}
+.it.click{cursor:pointer}.it.click:hover{border-color:var(--orange)}
+.it.flash{animation:f 2.4s}
+@keyframes f{0%{background:#ffe2c2;border-color:var(--orange)}100%{background:#fbfaf8}}
+.it b{font-size:15px}.s{font-size:13px;color:var(--mut)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mini{font-size:13px;padding:5px 10px;border-radius:7px}
+.ppl{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;font-size:13px}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat div{background:#f4f3ef;border-radius:9px;padding:10px}.stat b{display:block;font-size:22px}
+.qr{display:flex;gap:16px;align-items:center}
+.qr figure{margin:0;text-align:center;font-size:11px;color:#d7dbe6}
+.qr svg{background:#fff;border-radius:6px;display:block;width:74px;height:74px}
+.empty{color:var(--mut);font-size:14px;padding:6px 2px}
+.ov{position:fixed;inset:0;background:rgba(10,15,30,.55);display:none;z-index:1000;align-items:center;justify-content:center;padding:16px}
+.ov.on{display:flex}
+.dlg{background:#fff;border-radius:14px;width:min(1100px,100%);max-height:94vh;overflow:auto;display:grid;grid-template-columns:1.35fr 1fr}
+@media(max-width:900px){.dlg{grid-template-columns:1fr}}
+#map{min-height:460px;height:100%;border-radius:14px 0 0 14px}
+@media(max-width:900px){#map{height:340px;min-height:340px;border-radius:14px 14px 0 0}}
+.side{padding:16px 18px}
+.side h2{margin:0}
+.big{font-size:34px;font-weight:800;color:var(--navy)}
+table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border-bottom:1px solid #f0eee9}td:last-child{text-align:right}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.mapbar{position:absolute;z-index:500;left:10px;bottom:10px;display:flex;gap:6px}
+.mapbar button{font-size:13px;padding:7px 10px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.areatag{position:absolute;z-index:500;right:10px;top:10px;background:var(--navy);color:#fff;font-weight:700;padding:7px 12px;border-radius:9px}
+.vx{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--orange);margin:-8px 0 0 -8px}
+</style></head>
+<body>
+<div class="top">
+  <div class="brand"><div class="logo">D+</div><div>Driveway Plus<br><small><span class="livedot"></span>ao vivo · <span id="clock"></span></small></div></div>
+  <div class="r">
+    <div class="qr"><figure><div id="qr1"></div>Pedir orçamento</figure><figure><div id="qr2"></div>Entrar no time</figure></div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <a class="btn mini" style="background:#2a3d66;color:#fff" href="celular.html" target="_blank">📱 Celulares</a>
+      <button class="mini" id="reset" style="background:#2a3d66;color:#fff">↺ Recomeçar demo</button>
+    </div>
+  </div>
+</div>
+<div class="grid">
+  <div class="sec"><h3>🆕 Leads novos <span class="n" id="n1">0</span></h3><div id="s1"></div></div>
+  <div class="sec"><h3>📄 Orçamentos enviados <span class="n" id="n2">0</span></h3><div id="s2"></div></div>
+  <div class="sec"><h3>📦 Compras <span class="n" id="n3">0</span></h3><div id="s3"></div></div>
+  <div class="sec"><h3>🚚 Motorista <span class="n" id="n4">0</span></h3><div id="s4"></div></div>
+  <div class="sec"><h3>👷 Equipe <span class="n" id="n5">0</span></h3><div id="s5"></div></div>
+  <div class="sec"><h3>📊 Semana</h3><div id="s6"></div></div>
+</div>
+
+<div class="ov" id="ov"><div class="dlg">
+  <div style="position:relative"><div id="map"></div>
+    <div class="areatag" id="areatag"></div>
+    <div class="mapbar"><button id="redraw">✏️ Desenhar de novo</button><button id="finish" style="display:none">✔ Pronto</button></div>
+  </div>
+  <div class="side" id="side"></div>
+</div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="common.js"></script>
+<script>
+const $ = (i) => document.getElementById(i);
+let S = null, openId = null, seen = new Set(), first = true;
+
+function qr(el, url) { try { const q = qrcode(0, "M"); q.addData(url); q.make(); $(el).innerHTML = q.createSvgTag({ cellSize: 3, margin: 2, scalable: true }); } catch (e) {} }
+qr("qr1", location.origin + "/pedido.html"); qr("qr2", location.origin + "/time.html");
+const tick = () => ($("clock").textContent = new Date().toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }));
+tick(); setInterval(tick, 1000);
+
+const stPill = { pendente: '<span class="pill warn">aguardando</span>', ok: '<span class="pill ok">confirmou</span>', problema: '<span class="pill bad">problema</span>' };
+function personPills(j, role) { const p = j.people.filter((x) => x.role === role);
+  return p.length ? p.map((x) => `<span>${esc(x.name.replace("Equipe — ", ""))} ${stPill[x.st] || ""}</span>`).join(" ") : '<span class="s">ninguém nessa função</span>'; }
+const fmtDate = (d) => new Date(d + "T12:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+
+function card(key, html, click) { const fl = !first && !seen.has(key) ? " flash" : ""; seen.add(key);
+  return `<div class="it${click ? " click" : ""}${fl}" ${click ? `data-open="${esc(click)}"` : ""}>${html}</div>`; }
+
+function render() {
+  const Ls = S.leads, J = S.jobs.filter((j) => j.status !== "concluída");
+  const novos = Ls.filter((l) => l.status === "novo" || l.status === "orcado").sort((a, b) => b.createdAt - a.createdAt);
+  $("n1").textContent = novos.length;
+  $("s1").innerHTML = novos.map((l) => card("l" + l.id + l.status, `<div class="row"><b>${esc(l.name)}</b><span class="pill ${l.status === "novo" ? "warn" : "ok"}">${l.status === "novo" ? "medindo…" : "orçamento pronto"}</span></div>
+    <div class="s">${esc(l.label)} · ${esc(l.address)}</div><div class="row"><span class="s">${ago(l.createdAt)} · via ${esc(l.source)}</span><b>${money(l.estimate.price)}</b></div>`, l.id)).join("") || '<div class="empty">Nenhum lead novo.</div>';
+
+  const env = Ls.filter((l) => l.status === "enviado").sort((a, b) => (b.daysSinceSent || 0) - (a.daysSinceSent || 0));
+  $("n2").textContent = env.length;
+  $("s2").innerHTML = env.map((l) => card("e" + l.id + (l.followups || []).length, `<div class="row"><b>${esc(l.name)}</b><b>${money(l.estimate.price)}</b></div>
+    <div class="s">${esc(l.label)} · ${l.estimate.area} sq ft</div>
+    <div class="row" style="margin-top:4px">${l.daysSinceSent >= 3 ? `<span class="pill warn">sem resposta ${l.daysSinceSent} dias</span>` : `<span class="pill">enviado ${l.daysSinceSent ? l.daysSinceSent + " dia(s)" : "hoje"}</span>`}
+    <span><button class="mini" data-fu="${esc(l.id)}" title="Simula 3 dias sem resposta">⏩ +3 dias</button> <button class="mini primary" data-close="${esc(l.id)}">Fechou</button></span></div>
+    ${(l.followups || []).length ? `<div class="s">🔁 ${(l.followups || []).length} follow-up(s) automático(s)</div>` : ""}`, l.id)).join("") || '<div class="empty">Nenhum orçamento esperando resposta.</div>';
+
+  $("n3").textContent = J.length;
+  $("s3").innerHTML = J.map((j) => card("c" + j.id + JSON.stringify(j.confirmations), `<div class="row"><b>${esc(j.name)}</b><span class="s">${fmtDate(j.date)}</span></div>
+    <div class="s">${[j.estimate.materials[0], j.estimate.materials[4], j.estimate.materials[5]].map((m) => `${esc(m.item)} ${m.qty} ${esc(m.unit)}`).join(" · ")}</div>
+    <div class="ppl">${personPills(j, "compras")}</div>`)).join("") || '<div class="empty">Nada para comprar.</div>';
+
+  $("n4").textContent = J.length;
+  $("s4").innerHTML = J.map((j) => card("m" + j.id + JSON.stringify(j.confirmations), `<div class="row"><b>${fmtDate(j.date)} · 6h30</b><span class="s">${j.estimate.concreteYd3} yd³</span></div>
+    <div class="s">${esc(j.address)}</div><div class="ppl">${personPills(j, "motorista")}</div>`)).join("") || '<div class="empty">Nenhuma entrega marcada.</div>';
+
+  $("n5").textContent = J.length;
+  $("s5").innerHTML = J.map((j) => { const eq = j.people.filter((x) => x.role === "equipe"), ok = eq.filter((x) => x.st === "ok").length;
+    return card("q" + j.id + JSON.stringify(j.confirmations), `<div class="row"><b>${fmtDate(j.date)} · ${esc(j.name)}</b><span class="pill ${ok === eq.length && eq.length ? "ok" : "warn"}">${ok} de ${eq.length}</span></div>
+    <div class="s">${esc(j.estimate.label)} · ${j.estimate.area} sq ft</div><div class="ppl">${personPills(j, "equipe")}</div>`); }).join("") || '<div class="empty">Nenhuma obra marcada.</div>';
+
+  const w = S.week;
+  $("s6").innerHTML = `<div class="stat"><div><span class="s">Fechado</span><b>${money(w.sold)}</b></div><div><span class="s">Lucro previsto</span><b>${money(w.profit)}</b></div>
+    <div><span class="s">Obras</span><b>${w.jobs}</b></div><div><span class="s">Leads</span><b>${w.leads}</b></div></div>
+    <div class="s" style="margin-top:10px">Time (${S.team.length}): ${S.team.map((m) => esc(m.name.replace("Equipe — ", "")) + " (" + esc(S.roles[m.role]) + ")").join(", ")}</div>
+    <div class="s" style="margin-top:6px">WhatsApp: ${S.twilio ? "conectado ✅" : "modo demonstração (celulares simulados)"}</div>`;
+  first = false;
+  if (openId) side();
+}
+
+async function refresh() { S = await api("/api/state"); render(); }
+live(refresh); refresh();
+
+document.addEventListener("click", async (e) => {
+  const fu = e.target.closest("[data-fu]"), cl = e.target.closest("[data-close]"), op = e.target.closest("[data-open]");
+  if (fu) { e.stopPropagation(); fu.disabled = true; await api(`/api/leads/${fu.dataset.fu}/followup`, {}); return; }
+  if (cl) { e.stopPropagation(); cl.disabled = true; await api(`/api/leads/${cl.dataset.close}/close`, {}); return; }
+  if (op) openLead(op.dataset.open);
+});
+$("reset").onclick = async () => { if (confirm("Apagar tudo e recomeçar a demonstração?")) { closeLead(); seen.clear(); first = true; await api("/api/reset", {}); } };
+$("ov").onclick = (e) => { if (e.target === $("ov")) closeLead(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLead(); });
+
+// ---------- Detalhe: satélite + orçamento ----------
+let map, polyLayer, vx = [], drawing = false, drawPts = [], centeredFor = null;
+const lead = () => S && S.leads.find((l) => l.id === openId);
+
+function openLead(id) {
+  openId = id; centeredFor = null; $("ov").classList.add("on");
+  if (!map) {
+    map = L.map("map");
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 21, maxNativeZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" }).addTo(map);
+    map.on("click", (e) => { if (!drawing) return; drawPts.push([e.latlng.lat, e.latlng.lng]); drawPoly(drawPts, false); });
+  }
+  clearPoly();
+  setTimeout(() => { map.invalidateSize(); side(); }, 60);
+}
+function closeLead() { openId = null; $("ov").classList.remove("on"); stopDraw(); }
+
+function clearPoly() { if (!map) return; if (polyLayer) map.removeLayer(polyLayer); vx.forEach((m) => map.removeLayer(m)); vx = []; polyLayer = null; }
+function drawPoly(pts, editable) {
+  clearPoly(); if (!pts || !pts.length) return;
+  pts = pts.map((p) => [p[0], p[1]]);
+  polyLayer = L.polygon(pts, { color: "#f08a24", weight: 3, fillOpacity: 0.28 }).addTo(map);
+  pts.forEach((p, i) => {
+    const m = L.marker(p, { draggable: editable, icon: L.divIcon({ className: "", html: '<div class="vx"></div>', iconSize: [0, 0] }) }).addTo(map);
+    m.on("drag", () => { pts[i] = [m.getLatLng().lat, m.getLatLng().lng]; polyLayer.setLatLngs(pts); $("areatag").textContent = "≈ " + Math.round(area(pts)) + " sq ft"; });
+    m.on("dragend", () => savePoly(pts));
+    vx.push(m);
+  });
+  $("areatag").textContent = "≈ " + Math.round(area(pts)) + " sq ft";
+}
+function area(poly) { // mesma conta do servidor
+  if (!poly || poly.length < 3) return 0; const lat0 = poly.reduce((a, p) => a + p[0], 0) / poly.length * Math.PI / 180, R = 6371008.8;
+  const q = poly.map(([a, b]) => [b * Math.PI / 180 * R * Math.cos(lat0), a * Math.PI / 180 * R]); let s = 0;
+  for (let i = 0; i < q.length; i++) { const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % q.length]; s += x1 * y2 - x2 * y1; } return Math.abs(s) / 2 * 10.7639;
+}
+async function savePoly(pts) { await api(`/api/leads/${openId}/polygon`, { polygon: pts }); }
+function stopDraw() { drawing = false; $("redraw").style.display = ""; $("finish").style.display = "none"; if (map) map.getContainer().style.cursor = ""; }
+$("redraw").onclick = () => { if (!lead() || !lead().geo) return; drawing = true; drawPts = []; clearPoly(); $("areatag").textContent = "Toque nos cantos do driveway"; $("redraw").style.display = "none"; $("finish").style.display = ""; map.getContainer().style.cursor = "crosshair"; };
+$("finish").onclick = async () => { if (drawPts.length < 3) { $("areatag").textContent = "Marque pelo menos 3 cantos"; return; } const pts = drawPts.slice(); stopDraw(); drawPoly(pts, true); await savePoly(pts); };
+
+function side() {
+  const l = lead(); if (!l) return closeLead();
+  // mapa: centraliza uma vez quando o endereço estiver localizado
+  if (l.geo && centeredFor !== l.id) { centeredFor = l.id;
+    if (l.polygon) { drawPoly(l.polygon, true); map.fitBounds(L.latLngBounds(l.polygon), { padding: [90, 90], maxZoom: 21 }); }
+    else map.setView([l.geo.lat, l.geo.lng], 20); }
+  else if (!l.geo && centeredFor !== "none:" + l.id) { centeredFor = "none:" + l.id; map.setView([34.02, -84.55], 10); $("areatag").textContent = l.status === "novo" ? "Procurando o endereço…" : "Endereço não achado — use a área ao lado"; }
+  const e = l.estimate;
+  const opts = Object.entries(S.services).map(([k, v]) => `<option value="${esc(k)}" ${k === l.service ? "selected" : ""}>${esc(v)}</option>`).join("");
+  const st = { novo: "medindo…", orcado: "pronto para aprovar", enviado: "enviado ao cliente", fechado: "fechado ✅", perdido: "perdido" }[l.status];
+  const active = document.activeElement && document.activeElement.id === "sq";
+  if (active) return; // não atrapalha quem está digitando
+  $("side").innerHTML = `<div class="row"><h2>${esc(l.name)}</h2><button class="mini ghost" id="x">✕</button></div>
+    <div class="s">${esc(l.address)}</div>
+    <div class="s">${l.phone ? esc(l.phone) + " · " : ""}${ago(l.createdAt)} · ${esc(st)}</div>
+    ${l.notes ? `<div class="s" style="margin-top:6px">“${esc(l.notes)}”</div>` : ""}
+    <label for="svc">Serviço</label><select id="svc">${opts}</select>
+    <label for="sq">Área (sq ft)</label><input id="sq" type="number" min="1" value="${e.area}">
+    <div style="margin:12px 0 4px" class="mut">Preço para o cliente</div><div class="big">${money(e.price)}</div>
+    <table>
+      <tr><td>${e.area} sq ft × ${money(e.unitPrice)}/sq ft</td><td>${money(e.price)}</td></tr>
+      <tr><td>Custo previsto (${money(e.unitCost)}/sq ft)</td><td>${money(e.cost)}</td></tr>
+      <tr><td><b>Lucro previsto (${Math.round(e.margin * 100)}% sobre o custo)</b></td><td><b>${money(e.profit)}</b></td></tr>
+      <tr><td>Concreto</td><td>${e.concreteYd3} yd³</td></tr>
+    </table>
+    <div class="s" style="margin-top:6px">Material: ${e.materials.slice(4).map((m) => `${esc(m.item)} ${m.qty} ${esc(m.unit)}`).join(" · ")}</div>
+    <div class="acts">
+      ${l.status === "orcado" || l.status === "novo" ? `<button class="primary" id="send">Aprovar e enviar ao cliente</button>` : ""}
+      ${l.status === "enviado" ? `<button class="primary" id="close">Cliente aceitou — fechou</button><button id="fu2">⏩ Simular 3 dias sem resposta</button>` : ""}
+      ${l.status !== "fechado" && l.status !== "perdido" ? `<button class="ghost" id="lost">Perdido</button>` : ""}
+      <a class="btn ghost" href="orcamento.html?id=${encodeURIComponent(l.id)}" target="_blank">Ver orçamento</a>
+    </div>
+    <div class="s" style="margin-top:10px">Preços de exemplo da planilha Beta — trocar pelos custos reais da empresa.</div>`;
+  $("x").onclick = closeLead;
+  $("svc").onchange = () => api(`/api/leads/${l.id}/service`, { service: $("svc").value });
+  $("sq").onchange = () => { if (+$("sq").value > 0) api(`/api/leads/${l.id}/area`, { sqft: +$("sq").value }); $("sq").blur(); };
+  if ($("send")) $("send").onclick = () => api(`/api/leads/${l.id}/send`, {});
+  if ($("close")) $("close").onclick = () => api(`/api/leads/${l.id}/close`, {});
+  if ($("fu2")) $("fu2").onclick = () => api(`/api/leads/${l.id}/followup`, {});
+  if ($("lost")) $("lost").onclick = () => api(`/api/leads/${l.id}/lost`, {});
+}
+</script>
+</body></html>
