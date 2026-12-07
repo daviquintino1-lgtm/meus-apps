@@ -27,6 +27,7 @@ body{font-size:16px}
 .qr figure{margin:0;text-align:center;font-size:11px;color:#d7dbe6}
 .qr svg{background:#fff;border-radius:6px;display:block;width:74px;height:74px}
 .empty{color:var(--mut);font-size:14px;padding:6px 2px}
+@media(max-width:700px){.qr{display:none}.top{flex-wrap:wrap}.grid{padding:10px}}
 .ov{position:fixed;inset:0;background:rgba(10,15,30,.55);display:none;z-index:1000;align-items:center;justify-content:center;padding:16px}
 .ov.on{display:flex}
 .dlg{background:#fff;border-radius:14px;width:min(1100px,100%);max-height:94vh;overflow:auto;display:grid;grid-template-columns:1.35fr 1fr}
@@ -48,6 +49,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
   <div class="brand"><div class="logo">D+</div><div>Driveway Plus<br><small><span class="livedot"></span>ao vivo · <span id="clock"></span></small></div></div>
   <div class="r">
     <div class="qr"><figure><div id="qr1"></div>Pedir orçamento</figure><figure><div id="qr2"></div>Entrar no time</figure></div>
+    <button class="primary" id="newlead" style="font-size:15px">+ Novo lead</button>
     <div style="display:flex;flex-direction:column;gap:6px">
       <a class="btn mini" style="background:#2a3d66;color:#fff" href="celular.html" target="_blank">📱 Celulares</a>
       <button class="mini" id="reset" style="background:#2a3d66;color:#fff">↺ Recomeçar demo</button>
@@ -62,6 +64,18 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
   <div class="sec"><h3>👷 Equipe <span class="n" id="n5">0</span></h3><div id="s5"></div></div>
   <div class="sec"><h3>📊 Semana</h3><div id="s6"></div></div>
 </div>
+
+<div class="ov" id="ovnew"><div class="card" style="width:min(480px,100%);max-height:94vh;overflow:auto">
+  <div class="row"><h2 style="margin:0">Novo lead por telefone</h2><button class="mini ghost" id="nlx">✕</button></div>
+  <label for="nl_name">Nome do cliente</label><input id="nl_name" autocomplete="off">
+  <label for="nl_phone">Telefone</label><input id="nl_phone" type="tel" autocomplete="off" placeholder="(404) 555-0123">
+  <label for="nl_addr">Endereço completo (com número)</label><input id="nl_addr" autocomplete="off" placeholder="123 Main St, Marietta, GA 30060">
+  <label for="nl_svc">Serviço</label><select id="nl_svc"></select>
+  <label for="nl_sq">Tamanho aproximado em sq ft <span class="mut" style="font-weight:400">(opcional)</span></label><input id="nl_sq" type="number" min="1" inputmode="numeric" placeholder="Deixe vazio que eu meço pelo satélite">
+  <label for="nl_notes">Observação <span class="mut" style="font-weight:400">(opcional)</span></label><input id="nl_notes" autocomplete="off" placeholder="Quer trocar o driveway rachado">
+  <div id="nl_err" class="err"></div>
+  <button class="primary full" id="nl_go" style="margin-top:14px">Cadastrar e abrir no satélite</button>
+</div></div>
 
 <div class="ov" id="ov"><div class="dlg">
   <div style="position:relative"><div id="map"></div>
@@ -141,7 +155,30 @@ document.addEventListener("click", async (e) => {
 });
 $("reset").onclick = async () => { if (confirm("Apagar tudo e recomeçar a demonstração?")) { closeLead(); seen.clear(); first = true; await api("/api/reset", {}); } };
 $("ov").onclick = (e) => { if (e.target === $("ov")) closeLead(); };
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLead(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeLead(); closeNew(); } });
+
+// ---------- Novo lead por telefone ----------
+function closeNew() { $("ovnew").classList.remove("on"); }
+$("newlead").onclick = () => {
+  $("nl_svc").innerHTML = Object.entries(S.services).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+  ["nl_name", "nl_phone", "nl_addr", "nl_sq", "nl_notes"].forEach((i) => ($(i).value = ""));
+  $("nl_err").textContent = ""; $("nl_go").disabled = false; $("nl_go").textContent = "Cadastrar e abrir no satélite";
+  $("ovnew").classList.add("on"); setTimeout(() => $("nl_name").focus(), 50);
+};
+$("nlx").onclick = closeNew;
+$("ovnew").onclick = (e) => { if (e.target === $("ovnew")) closeNew(); };
+["nl_name", "nl_addr"].forEach((i) => $(i).addEventListener("input", () => ($("nl_err").textContent = "")));
+$("nl_go").onclick = async () => {
+  const d = { name: $("nl_name").value.trim(), phone: $("nl_phone").value.trim(), address: $("nl_addr").value.trim(),
+    service: $("nl_svc").value, sqft: $("nl_sq").value, notes: $("nl_notes").value.trim(), source: "Telefone" };
+  if (!d.name) return ($("nl_err").textContent = "Escreva o nome do cliente.");
+  if (!/\d/.test(d.address) || d.address.length < 8) return ($("nl_err").textContent = "Escreva o endereço completo, com o número da casa.");
+  $("nl_go").disabled = true; $("nl_go").textContent = "Procurando a casa no satélite…";
+  try {
+    const r = await api("/api/leads", d);
+    closeNew(); await refresh(); openLead(r.id);
+  } catch (e) { $("nl_err").textContent = "Não deu para cadastrar. Tente de novo."; $("nl_go").disabled = false; $("nl_go").textContent = "Cadastrar e abrir no satélite"; }
+};
 
 // ---------- Detalhe: satélite + orçamento ----------
 let map, polyLayer, vx = [], drawing = false, drawPts = [], centeredFor = null;

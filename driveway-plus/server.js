@@ -165,13 +165,13 @@ async function newLead(b) {
   const l = { id: id(), name: String(b.name || "").trim().slice(0, 80) || "Cliente", phone: String(b.phone || "").trim().slice(0, 30),
     email: String(b.email || "").trim().slice(0, 120), address: String(b.address || "").trim().slice(0, 200),
     service: SERVICES[b.service] ? b.service : "Driveway 4in", notes: String(b.notes || "").trim().slice(0, 500),
-    source: "Site", createdAt: now(), status: "novo", geo: null, polygon: null };
+    source: b.source === "Telefone" ? "Telefone" : "Site", createdAt: now(), status: "novo", geo: null, polygon: null };
   const hint = +b.sqft > 0 ? Math.min(Math.round(+b.sqft), 20000) : DEFAULT_SQFT[l.service];
   l.areaSqft = hint; l.estimate = estimate(l.service, hint);
   S.leads.push(l);
   const first = l.name.split(" ")[0];
-  msg("cliente:" + l.id, `Hi ${first}! Thanks for contacting Driveway Plus. 👋\nWe got your request for a ${SERVICES[l.service].label.toLowerCase()} at ${l.address}.\nWe're already looking at your property on the satellite map and preparing your estimate. You'll get it here shortly.`);
-  toOwner(`🆕 Lead novo: ${l.name} — ${SERVICES[l.service].label} em ${l.address}. Já respondi o cliente e estou medindo pelo satélite.`);
+  msg("cliente:" + l.id, `Hi ${first}! ${l.source === "Telefone" ? "Thanks for calling Driveway Plus. 👋\nHere's a summary of your request" : "Thanks for contacting Driveway Plus. 👋\nWe got your request"} for a ${SERVICES[l.service].label.toLowerCase()} at ${l.address}.\nWe're already looking at your property on the satellite map and preparing your estimate. You'll get it here shortly.`);
+  toOwner(`🆕 Lead novo (${l.source === "Telefone" ? "por telefone" : "pelo site"}): ${l.name} — ${SERVICES[l.service].label} em ${l.address}. Já mandei a confirmação ao cliente e estou medindo pelo satélite.`);
   push();
   const g = await geocode(l.address);
   if (g) { l.geo = g; l.polygon = rectAround(g.lat, g.lng, hint); }
