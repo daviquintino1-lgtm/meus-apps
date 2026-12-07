@@ -273,6 +273,7 @@ const server = http.createServer(async (req, res) => {
       res.write("data: hello\n\n"); clients.add(res); req.on("close", () => clients.delete(res)); return;
     }
     if (p === "/api/state") return json(res, 200, view());
+    if (p === "/api/geotest") return json(res, 200, await geocode(String(u.searchParams.get("address") || "").slice(0, 200)));
     if (p === "/api/messages") {
       const to = u.searchParams.get("to") || "";
       return json(res, 200, S.messages.filter((m) => m.to === to));
