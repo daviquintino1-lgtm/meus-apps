@@ -42,7 +42,12 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
 .mapbar{position:absolute;z-index:500;left:10px;bottom:10px;display:flex;gap:6px}
 .mapbar button{font-size:13px;padding:7px 10px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .areatag{position:absolute;z-index:500;right:10px;top:10px;background:var(--navy);color:#fff;font-weight:700;padding:7px 12px;border-radius:9px}
-.vx{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--orange);margin:-8px 0 0 -8px}
+.vx{width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--orange);margin:-9px 0 0 -9px}
+.mid{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.75);border:2px solid var(--orange);margin:-6px 0 0 -6px}
+.len{transform:translate(-50%,-150%);width:max-content;background:rgba(20,33,61,.85);color:#fff;font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
+.pin{transform:translate(-50%,-100%);width:max-content;display:flex;align-items:center;gap:4px;background:#fff;border:2px solid #c62828;color:#c62828;border-radius:16px;padding:2px 8px 2px 4px;font-size:12px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:none}
+.pin span{font-size:15px}
+.mapbar{flex-wrap:wrap}
 </style></head>
 <body>
 <div class="top">
@@ -81,7 +86,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
   <div style="position:relative"><div id="map"></div>
     <div id="nogeo" style="position:absolute;inset:0;z-index:600;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;background:#1f3157;color:#fff;font-size:18px;border-radius:14px 0 0 14px"></div>
     <div class="areatag" id="areatag"></div>
-    <div class="mapbar"><button id="redraw">✏️ Desenhar de novo</button><button id="finish" style="display:none">✔ Pronto</button></div>
+    <div class="mapbar"><button id="redraw">✏️ Desenhar de novo</button><button id="finish" style="display:none">✔ Pronto</button>
+      <a class="btn" id="sv" target="_blank" rel="noopener" style="font-size:13px;padding:7px 10px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)">👀 Ver a frente da casa</a></div>
   </div>
   <div class="side" id="side"></div>
 </div></div>
@@ -184,31 +190,72 @@ $("nl_go").onclick = async () => {
 let map, polyLayer, vx = [], drawing = false, drawPts = [], centeredFor = null;
 const lead = () => S && S.leads.find((l) => l.id === openId);
 
-function openLead(id) {
+let pin = null, layers = null, maxZ = 20;
+async function makeMap() {
+  map = L.map("map", { maxZoom: 21 });
+  const esri = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 21, maxNativeZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" });
+  layers = { "Esri": esri };
+  try { // imagem do Google (mais nítida), se a chave estiver configurada no servidor
+    const g = await api("/api/gtiles");
+    if (g && g.session) {
+      layers["Google"] = L.tileLayer(`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(g.session)}&key=${encodeURIComponent(g.key)}`,
+        { maxZoom: 21, maxNativeZoom: 21, attribution: "Imagery © Google" });
+    }
+  } catch (e) {}
+  (layers["Google"] || esri).addTo(map);
+  maxZ = layers["Google"] ? 21 : 20;
+  if (layers["Google"]) L.control.layers(layers, null, { position: "topleft" }).addTo(map);
+  map.on("click", (e) => { if (!drawing) return; drawPts.push([e.latlng.lat, e.latlng.lng]); drawPoly(drawPts, false); });
+}
+async function openLead(id) {
   openId = id; centeredFor = null; $("ov").classList.add("on");
-  if (!map) {
-    map = L.map("map");
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      { maxZoom: 21, maxNativeZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" }).addTo(map);
-    map.on("click", (e) => { if (!drawing) return; drawPts.push([e.latlng.lat, e.latlng.lng]); drawPoly(drawPts, false); });
-  }
+  if (!map) await makeMap();
   clearPoly();
   setTimeout(() => { map.invalidateSize(); side(); }, 60);
 }
 function closeLead() { openId = null; $("ov").classList.remove("on"); stopDraw(); }
 
-function clearPoly() { if (!map) return; if (polyLayer) map.removeLayer(polyLayer); vx.forEach((m) => map.removeLayer(m)); vx = []; polyLayer = null; }
+// distância em pés entre dois pontos
+function feet(a, b) { const R = 6371008.8, la = (a[0] + b[0]) / 2 * Math.PI / 180;
+  const dx = (b[1] - a[1]) * Math.PI / 180 * R * Math.cos(la), dy = (b[0] - a[0]) * Math.PI / 180 * R; return Math.hypot(dx, dy) * 3.28084; }
+let extra = [];
+function clearPoly() { if (!map) return; if (polyLayer) map.removeLayer(polyLayer); vx.concat(extra).forEach((m) => map.removeLayer(m)); vx = []; extra = []; polyLayer = null; }
 function drawPoly(pts, editable) {
   clearPoly(); if (!pts || !pts.length) return;
   pts = pts.map((p) => [p[0], p[1]]);
-  polyLayer = L.polygon(pts, { color: "#f08a24", weight: 3, fillOpacity: 0.28 }).addTo(map);
+  polyLayer = (pts.length >= 3 || !drawing ? L.polygon : L.polyline)(pts, { color: "#f08a24", weight: 3, fillOpacity: 0.28 }).addTo(map);
+  const refresh = () => {
+    polyLayer.setLatLngs(pts);
+    extra.forEach((m) => map.removeLayer(m)); extra = [];
+    const n = pts.length, closed = pts.length >= 3;
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const a = pts[i], b = pts[(i + 1) % n], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      // medida do lado, em pés
+      extra.push(L.marker(mid, { interactive: false, icon: L.divIcon({ className: "", html: `<div class="len">${Math.round(feet(a, b))} ft</div>`, iconSize: [0, 0] }) }).addTo(map));
+      if (editable) { // ponto no meio do lado: arrastar cria um canto novo (para curvas)
+        const h = L.marker(mid, { draggable: true, icon: L.divIcon({ className: "", html: '<div class="mid"></div>', iconSize: [0, 0] }) }).addTo(map);
+        h.on("dragstart", () => { pts.splice(i + 1, 0, [h.getLatLng().lat, h.getLatLng().lng]); });
+        h.on("drag", () => { pts[i + 1] = [h.getLatLng().lat, h.getLatLng().lng]; polyLayer.setLatLngs(pts); $("areatag").textContent = "≈ " + Math.round(area(pts)) + " sq ft"; });
+        h.on("dragend", () => { drawPoly(pts, true); savePoly(pts); });
+        extra.push(h);
+      }
+    }
+    $("areatag").textContent = pts.length >= 3 ? "≈ " + Math.round(area(pts)) + " sq ft" : "Toque nos cantos do driveway";
+  };
   pts.forEach((p, i) => {
     const m = L.marker(p, { draggable: editable, icon: L.divIcon({ className: "", html: '<div class="vx"></div>', iconSize: [0, 0] }) }).addTo(map);
-    m.on("drag", () => { pts[i] = [m.getLatLng().lat, m.getLatLng().lng]; polyLayer.setLatLngs(pts); $("areatag").textContent = "≈ " + Math.round(area(pts)) + " sq ft"; });
+    m.on("drag", () => { pts[i] = [m.getLatLng().lat, m.getLatLng().lng]; refresh(); });
     m.on("dragend", () => savePoly(pts));
+    if (editable) m.on("contextmenu", () => { if (pts.length > 3) { pts.splice(i, 1); drawPoly(pts, true); savePoly(pts); } }); // segurar = apagar canto
     vx.push(m);
   });
-  $("areatag").textContent = "≈ " + Math.round(area(pts)) + " sq ft";
+  refresh();
+}
+function setPin(l) {
+  if (pin) map.removeLayer(pin);
+  pin = l.geo ? L.marker([l.geo.lat, l.geo.lng], { interactive: false, icon: L.divIcon({ className: "", iconSize: [0, 0],
+    html: `<div class="pin"><span>🏠</span><b>${esc((l.geo.display || l.address).split(",")[0])}</b></div>` }) }).addTo(map) : null;
 }
 function area(poly) { // mesma conta do servidor
   if (!poly || poly.length < 3) return 0; const lat0 = poly.reduce((a, p) => a + p[0], 0) / poly.length * Math.PI / 180, R = 6371008.8;
@@ -224,8 +271,11 @@ function side() {
   const l = lead(); if (!l) return closeLead();
   // mapa: centraliza uma vez quando o endereço estiver localizado
   if (l.geo && centeredFor !== l.id) { centeredFor = l.id;
-    if (l.polygon) { drawPoly(l.polygon, true); map.fitBounds(L.latLngBounds(l.polygon), { padding: [90, 90], maxZoom: 21 }); }
-    else map.setView([l.geo.lat, l.geo.lng], 20); }
+    setPin(l);
+    if (l.polygon) { drawPoly(l.polygon, true); map.fitBounds(L.latLngBounds(l.polygon.concat([[l.geo.lat, l.geo.lng]])), { padding: [70, 70], maxZoom: maxZ }); }
+    else map.setView([l.geo.lat, l.geo.lng], maxZ); }
+  $("sv").style.display = l.geo ? "" : "none";
+  if (l.geo) $("sv").href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${l.geo.lat},${l.geo.lng}`;
   $("nogeo").style.display = l.geo ? "none" : "flex";
   if (!l.geo) $("nogeo").innerHTML = l.status === "novo"
     ? "<div>📍 Procurando a casa no mapa…</div>"

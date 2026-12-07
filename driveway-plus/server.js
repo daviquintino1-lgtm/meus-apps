@@ -93,6 +93,23 @@ async function geocode(address) {
   return null;
 }
 
+// ---------- Imagem de satélite do Google (opcional): Map Tiles API, se GOOGLE_MAPS_KEY existir ----------
+let gSession = null;
+async function googleTiles() {
+  const key = process.env.GOOGLE_MAPS_KEY;
+  if (!key) return {};
+  if (gSession && gSession.until > Date.now()) return { session: gSession.session, key };
+  try {
+    const r = await fetch("https://tile.googleapis.com/v1/createSession?key=" + encodeURIComponent(key), {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mapType: "satellite", language: "en-US", region: "US" }), signal: AbortSignal.timeout(8000) });
+    const j = await r.json();
+    if (!j.session) { console.error("google tiles", JSON.stringify(j).slice(0, 300)); return {}; }
+    gSession = { session: j.session, until: Math.min(Number(j.expiry) * 1000 || 0, Date.now() + 7 * DAY) - 3600000 };
+    return { session: j.session, key };
+  } catch (e) { console.error("google tiles", e.message); return {}; }
+}
+
 // ---------- WhatsApp de verdade (opcional): Twilio, se as variáveis existirem ----------
 const TW = { sid: process.env.TWILIO_SID, token: process.env.TWILIO_TOKEN, from: process.env.TWILIO_WHATSAPP_FROM };
 async function sendWhatsApp(phone, text) {
@@ -284,6 +301,7 @@ const server = http.createServer(async (req, res) => {
       res.write("data: hello\n\n"); clients.add(res); req.on("close", () => clients.delete(res)); return;
     }
     if (p === "/api/state") return json(res, 200, view());
+    if (p === "/api/gtiles") return json(res, 200, await googleTiles());
     if (p === "/api/geotest") return json(res, 200, await geocode(String(u.searchParams.get("address") || "").slice(0, 200)));
     if (p === "/api/messages") {
       const to = u.searchParams.get("to") || "";
