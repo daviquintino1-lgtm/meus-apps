@@ -83,9 +83,10 @@ async function geocode(address) {
       return m && { lat: m.coordinates.y, lng: m.coordinates.x, display: m.matchedAddress };
     },
     async () => {
-      const u = "https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=" + encodeURIComponent(address);
+      const u = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=us&q=" + encodeURIComponent(address);
       const j = await (await fetch(u, { headers: { "User-Agent": "driveway-plus-demo/1.0" }, signal: AbortSignal.timeout(8000) })).json();
-      return j[0] && { lat: +j[0].lat, lng: +j[0].lon, display: j[0].display_name };
+      // só aceita se achou o número da casa; cidade ou rua sozinha deixaria o mapa longe da casa
+      return j[0] && j[0].address && j[0].address.house_number && { lat: +j[0].lat, lng: +j[0].lon, display: j[0].display_name };
     },
   ];
   for (const t of tries) { try { const g = await t(); if (g) return g; } catch (e) { /* tenta o próximo */ } }
@@ -138,12 +139,22 @@ function seed() {
     if (status === "fechado") l.closedAt = t - (ageDays - 2) * DAY;
     S.leads.push(l); return l;
   };
-  mk("Lisa Turner", "Canton, GA", "Patio 4in", 320, "orcado", 1);
-  mk("Mike Johnson", "Marietta, GA", "Driveway 6in", 500, "enviado", 5);
-  mk("Ana Souza", "Woodstock, GA", "Walkway", 140, "enviado", 1);
-  const done = mk("Dave Miller", "Kennesaw, GA", "Driveway 4in", 650, "fechado", 6);
+  // clientes fictícios em endereços públicos (prefeituras), só para o satélite ter onde abrir
+  mk("Lisa Turner", "110 Academy St, Canton, GA 30114", "Patio 4in", 320, "orcado", 1);
+  mk("Mike Johnson", "205 Lawrence St NE, Marietta, GA 30060", "Driveway 6in", 500, "enviado", 5);
+  mk("Ana Souza", "12453 Highway 92, Woodstock, GA 30188", "Walkway", 140, "enviado", 1);
+  const done = mk("Dave Miller", "2529 J O Stephenson Ave NW, Kennesaw, GA 30144", "Driveway 4in", 650, "fechado", 6);
   S.jobs.push({ id: id(), leadId: done.id, date: new Date(t - 1 * DAY).toISOString().slice(0, 10), status: "concluída",
     confirmations: {}, createdAt: t - 4 * DAY });
+  locateSeeds(S);
+}
+async function locateSeeds(state) {
+  for (const l of state.leads) {
+    const g = await geocode(l.address);
+    if (state !== S) return;                 // a demo foi recomeçada no meio
+    if (g) { l.geo = g; l.polygon = rectAround(g.lat, g.lng, l.areaSqft); }
+  }
+  push();
 }
 seed();
 

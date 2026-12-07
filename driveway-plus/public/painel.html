@@ -65,6 +65,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
 
 <div class="ov" id="ov"><div class="dlg">
   <div style="position:relative"><div id="map"></div>
+    <div id="nogeo" style="position:absolute;inset:0;z-index:600;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;background:#1f3157;color:#fff;font-size:18px;border-radius:14px 0 0 14px"></div>
     <div class="areatag" id="areatag"></div>
     <div class="mapbar"><button id="redraw">✏️ Desenhar de novo</button><button id="finish" style="display:none">✔ Pronto</button></div>
   </div>
@@ -188,7 +189,10 @@ function side() {
   if (l.geo && centeredFor !== l.id) { centeredFor = l.id;
     if (l.polygon) { drawPoly(l.polygon, true); map.fitBounds(L.latLngBounds(l.polygon), { padding: [90, 90], maxZoom: 21 }); }
     else map.setView([l.geo.lat, l.geo.lng], 20); }
-  else if (!l.geo && centeredFor !== "none:" + l.id) { centeredFor = "none:" + l.id; map.setView([34.02, -84.55], 10); $("areatag").textContent = l.status === "novo" ? "Procurando o endereço…" : "Endereço não achado — use a área ao lado"; }
+  $("nogeo").style.display = l.geo ? "none" : "flex";
+  if (!l.geo) $("nogeo").innerHTML = l.status === "novo"
+    ? "<div>📍 Procurando a casa no mapa…</div>"
+    : `<div>📍 Não achei este endereço até o número da casa.<br><span style="font-size:14px;opacity:.8">${esc(l.address)}</span><br><span style="font-size:14px;opacity:.8">Peça o endereço completo ao cliente, ou digite a área ao lado.</span></div>`;
   const e = l.estimate;
   const opts = Object.entries(S.services).map(([k, v]) => `<option value="${esc(k)}" ${k === l.service ? "selected" : ""}>${esc(v)}</option>`).join("");
   const st = { novo: "medindo…", orcado: "pronto para aprovar", enviado: "enviado ao cliente", fechado: "fechado ✅", perdido: "perdido" }[l.status];
