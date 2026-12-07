@@ -44,7 +44,7 @@ $("go").onclick = async () => {
   $("go").disabled = true; $("go").textContent = "Sending…";
   try {
     const r = await api("/api/leads", d);
-    $("wa").href = "celular.html?quem=cliente:" + encodeURIComponent(r.id);
+    $("wa").href = "celular.html?quem=cliente:" + encodeURIComponent(r.id) + "&t=" + encodeURIComponent(r.t);
     $("form").style.display = "none"; $("done").style.display = "block";
   } catch (e) { $("err").textContent = "Couldn't send. Try again."; $("go").disabled = false; $("go").textContent = "Request my estimate"; }
 };

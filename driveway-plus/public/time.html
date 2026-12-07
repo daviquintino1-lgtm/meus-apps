@@ -30,7 +30,7 @@ $("go").onclick = async () => {
   $("go").disabled = true; $("go").textContent = "Entrando…";
   try {
     const r = await api("/api/team", { name: $("name").value.trim(), phone: $("phone").value.trim(), role });
-    location.href = "celular.html?quem=membro:" + encodeURIComponent(r.id);
+    location.href = "celular.html?quem=membro:" + encodeURIComponent(r.id) + "&t=" + encodeURIComponent(r.t);
   } catch (e) {
     $("err").textContent = e.status === 401 ? "Para entrar como Dono, abra o link do painel com a senha neste celular primeiro."
       : e.status === 429 ? "Muitas tentativas. Espere um minuto." : "Não deu para entrar. Tente de novo.";

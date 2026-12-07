@@ -46,6 +46,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
 .areatag{position:absolute;z-index:500;right:10px;top:10px;background:var(--navy);color:#fff;font-weight:700;padding:7px 12px;border-radius:9px;max-width:60%}
 /* área de toque grande (44 px) em volta de cada ponto */
 .hit{width:44px;height:44px;margin:-22px 0 0 -22px;display:grid;place-items:center;touch-action:none}
+.hit.tiny{width:22px;height:22px;margin:-11px 0 0 -11px}
 .hit.small{width:30px;height:30px;margin:-15px 0 0 -15px}
 .vx{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--orange);box-sizing:border-box}
 .vx.sel{background:#c62828;border-color:#fff;width:24px;height:24px}
@@ -220,6 +221,7 @@ $("nl_go").onclick = async () => {
 
 // ---------- Detalhe: satélite + orçamento ----------
 let map, polyLayer, vx = [], extra = [], drawing = false, drawPts = [], centeredFor = null, mapReady = false;
+let lastPts = null, lastEdit = false;
 let pin = null, layers = null, maxZ = 19, editPts = null, drawnKey = "", busy = false, selIdx = -1;
 const lead = () => S && S.leads.find((l) => l.id === openId);
 
@@ -242,9 +244,14 @@ async function makeMap() {
   base.addTo(map); maxZ = base.fitZoom; map.setMaxZoom(base.options.maxZoom);
   if (layers["Google"]) L.control.layers(layers, null, { position: "topleft" }).addTo(map);
   map.on("baselayerchange", (e) => { maxZ = e.layer.fitZoom; map.setMaxZoom(e.layer.options.maxZoom); if (map.getZoom() > e.layer.options.maxZoom) map.setZoom(e.layer.options.maxZoom); });
-  map.on("zoomend", () => { if (!drawing && !busy && editPts) drawPoly(editPts, canEdit()); }); // mostra/esconde medidas conforme o zoom
+  map.on("zoomend", () => { if (!drawing && !busy && lastPts) { select(-1); drawPoly(lastPts, lastEdit); } }); // mostra/esconde medidas conforme o zoom
   map.on("click", (e) => {
     if (drawing) { drawPts.push([e.latlng.lat, e.latlng.lng]); drawPoly(drawPts, false); return; }
+    if (editPts && canEdit()) { // toque perto de um canto (mesmo fora da bolinha) escolhe o mais próximo
+      let best = -1, bd = 30;
+      editPts.forEach((q, k) => { const d = map.latLngToContainerPoint(q).distanceTo(e.containerPoint); if (d < bd) { bd = d; best = k; } });
+      select(best); return;
+    }
     select(-1);
   });
 }
@@ -280,6 +287,7 @@ function drawPoly(pts, editable) {
   clearPoly(); if (!pts || !pts.length) return;
   pts = pts.map((p) => [p[0], p[1]]);
   if (editable) editPts = pts;
+  if (!drawing) { lastPts = pts; lastEdit = editable; }
   polyLayer = (pts.length >= 3 ? L.polygon : L.polyline)(pts, { color: "#f08a24", weight: 3, fillOpacity: 0.28, interactive: false }).addTo(map);
   const labels = () => {
     polyLayer.setLatLngs(pts);
@@ -288,9 +296,9 @@ function drawPoly(pts, editable) {
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const a = pts[i], b = pts[(i + 1) % n], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const px = map.latLngToContainerPoint(a).distanceTo(map.latLngToContainerPoint(b));
-      if (px < 70) continue;   // lado curto na tela: sem medida e sem ponto do meio, para o dedo não pegar a coisa errada (aparece ao dar zoom)
+      if (px < 40) continue;   // lado muito curto na tela: sem medida (aparece ao dar zoom)
       extra.push(L.marker(mid, { interactive: false, icon: icon(`<div class="len">${Math.round(feet(a, b))} ft</div>`) }).addTo(map)); // medida do lado
-      if (editable) { // ponto no meio do lado: arrastar cria um canto novo (para curvas)
+      if (editable && px >= 70) { // ponto no meio do lado (só em lado comprido, para o dedo não pegar o canto errado)
         const h = L.marker(mid, { draggable: true, zIndexOffset: -500, icon: icon('<div class="hit small"><div class="mid"></div></div>') }).addTo(map);
         h.on("dragstart", () => { busy = true; select(-1); pts.splice(i + 1, 0, [h.getLatLng().lat, h.getLatLng().lng]); });
         h.on("drag", () => { pts[i + 1] = [h.getLatLng().lat, h.getLatLng().lng]; polyLayer.setLatLngs(pts); setTag(pts); });
@@ -300,8 +308,10 @@ function drawPoly(pts, editable) {
     }
     setTag(pts);
   };
+  let minPx = 1e9; pts.forEach((p, i) => { for (let k = i + 1; k < pts.length; k++) minPx = Math.min(minPx, map.latLngToContainerPoint(p).distanceTo(map.latLngToContainerPoint(pts[k]))); });
+  const hitCls = minPx < 46 ? "hit tiny" : "hit";   // cantos colados: área de toque menor para não cobrir o vizinho
   pts.forEach((p, i) => {
-    const m = L.marker(p, { draggable: editable, zIndexOffset: 1000, icon: icon('<div class="hit"><div class="vx"></div></div>') }).addTo(map); // canto sempre por cima
+    const m = L.marker(p, { draggable: editable, zIndexOffset: 1000, icon: icon(`<div class="${hitCls}"><div class="vx"></div></div>`) }).addTo(map); // canto sempre por cima
     m.on("dragstart", () => { busy = true; });
     m.on("drag", () => { pts[i] = [m.getLatLng().lat, m.getLatLng().lng]; labels(); });
     m.on("dragend", () => savePoly(pts));
@@ -341,7 +351,8 @@ function side() {
   if (mapReady) {
     // centraliza uma vez, quando o endereço estiver localizado
     if (l.geo && centeredFor !== l.id) { centeredFor = l.id; setPin(l);
-      if (l.polygon) map.fitBounds(L.latLngBounds(l.polygon.concat([[l.geo.lat, l.geo.lng]])), { padding: [60, 60], maxZoom: maxZ });
+      if (l.polygon) { const bb = L.latLngBounds(l.polygon.concat([[l.geo.lat, l.geo.lng]])); const small = bb.getNorthWest().distanceTo(bb.getSouthEast()) < 30;
+        map.fitBounds(bb, { padding: [60, 60], maxZoom: small ? map.getMaxZoom() : maxZ }); }
       else map.setView([l.geo.lat, l.geo.lng], maxZ); }
     // redesenha o contorno quando ele mudou (em outro aparelho, por exemplo), se ninguém está mexendo aqui
     const key = JSON.stringify(l.polygon || null);
@@ -368,7 +379,7 @@ function side() {
     <label for="sq">Área (sq ft)</label><input id="sq" type="number" min="1" inputmode="numeric" value="${e.area}" ${edit ? "" : "disabled"}>
     <div style="margin:12px 0 4px" class="mut">Preço para o cliente</div><div class="big">${money(e.price)}</div>
     <table>
-      <tr><td>${e.area} sq ft × ${money2(e.unitPrice)}/sq ft</td><td>${money(e.price)}</td></tr>
+      <tr><td>${e.area} sq ft × ${moneyU(e.unitPrice)}/sq ft</td><td>${money(e.price)}</td></tr>
       <tr><td>Custo previsto (${money2(e.unitCost)}/sq ft)</td><td>${money(e.cost)}</td></tr>
       <tr><td><b>Lucro previsto (${Math.round(e.margin * 100)}% sobre o custo)</b></td><td><b>${money(e.profit)}</b></td></tr>
       <tr><td>Concreto (com 5% de perda)</td><td>${e.concreteYd3} yd³</td></tr>

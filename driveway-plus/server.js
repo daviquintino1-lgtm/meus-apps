@@ -38,7 +38,7 @@ function estimate(service, sqft) {
   const price = cost * (1 + s.margin);
   return {
     service, label: s.label, area, thickness: s.thickness, unitCost: s.cost, margin: s.margin,
-    unitPrice: r2(s.cost * (1 + s.margin)), cost: r2(cost), price: r2(price), profit: r2(price - cost),
+    unitPrice: Math.round(s.cost * (1 + s.margin) * 10000) / 10000, cost: r2(cost), price: r2(price), profit: r2(price - cost),
     concreteYd3: r2(dry),                       // o que o caminhão leva (com a perda)
     materials: [
       { item: "Concreto (pronto)", qty: r2(dry), unit: "yd³" },
@@ -151,9 +151,10 @@ async function sendWhatsApp(phone, text) {
 
 // ---------- Estado ----------
 const ROLES = { dono: "Dono", compras: "Compras", motorista: "Motorista", equipe: "Equipe" };
-const LIMITS = { leads: 300, team: 60, messages: 4000 };
+const LIMITS = { leads: 300, team: 150, messages: 4000 };
 let S;
 const id = () => crypto.randomBytes(5).toString("hex");
+const tok = () => crypto.randomBytes(12).toString("hex");   // ficha secreta de cada celular
 const now = () => Date.now();
 const DAY = 86400000;
 
@@ -171,9 +172,9 @@ function seed() {
   S = { leads: [], team: [], messages: [], jobs: [], base: process.env.BASE_URL || "" };
   const t = now();
   [["Raimundo (demo)", "dono"], ["Maria", "compras"], ["Carlos", "motorista"], ["Equipe — Zé", "equipe"], ["Equipe — Léo", "equipe"]]
-    .forEach(([name, role]) => S.team.push({ id: id(), name, role, phone: "", joinedAt: t, demo: true }));
+    .forEach(([name, role]) => S.team.push({ id: id(), tok: tok(), name, role, phone: "", joinedAt: t, demo: true }));
   const mk = (name, address, service, sqft, status, ageDays) => {
-    const l = { id: id(), name, phone: "", email: "", address, service, notes: "", source: "Site",
+    const l = { id: id(), tok: tok(), name, phone: "", email: "", address, service, notes: "", source: "Site",
       createdAt: t - ageDays * DAY, status, geo: null, polygon: null, demo: true };
     l.areaSqft = sqft; l.estimate = estimate(service, sqft);
     if (status === "enviado") l.sentAt = t - ageDays * DAY;
@@ -203,9 +204,12 @@ seed();
 const money = (n) => "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
 
 function newLead(b) {
-  if (S.leads.length >= LIMITS.leads) return null;
+  if (S.leads.length >= LIMITS.leads) {      // cheio: tira o lead mais antigo que não é exemplo nem obra fechada
+    const old = S.leads.findIndex((x) => !x.demo && x.status !== "fechado");
+    if (old >= 0) { const gone = S.leads.splice(old, 1)[0]; S.messages = S.messages.filter((mm) => mm.to !== "cliente:" + gone.id); }
+  }
   const service = has(SERVICES, b.service) ? b.service : "Driveway 4in";
-  const l = { id: id(), name: String(b.name || "").trim().slice(0, 80) || "Cliente", phone: String(b.phone || "").trim().slice(0, 30),
+  const l = { id: id(), tok: tok(), name: String(b.name || "").trim().slice(0, 80) || "Cliente", phone: String(b.phone || "").trim().slice(0, 30),
     email: String(b.email || "").trim().slice(0, 120), address: String(b.address || "").trim().slice(0, 200),
     service, notes: String(b.notes || "").trim().slice(0, 500),
     source: b.source === "Telefone" ? "Telefone" : "Site", createdAt: now(), status: "novo", geo: null, polygon: null };
@@ -300,7 +304,7 @@ function answer(m, ans) {
 function view(admin) {
   const leads = S.leads.map((l) => {
     const o = { ...l, label: SERVICES[l.service].label, daysSinceSent: l.sentAt ? Math.floor((now() - l.sentAt) / DAY) : null };
-    if (!admin) { delete o.phone; delete o.email; }
+    delete o.tok; if (!admin) { delete o.phone; delete o.email; }
     return o;
   });
   const jobs = S.jobs.map((j) => {
@@ -311,7 +315,7 @@ function view(admin) {
   const weekAgo = now() - 7 * DAY;
   const closed = S.leads.filter((l) => l.status === "fechado" && (l.closedAt || l.createdAt) >= weekAgo);
   const sold = closed.reduce((a, l) => a + l.estimate.price, 0), profit = closed.reduce((a, l) => a + l.estimate.profit, 0);
-  return { admin: !!admin, locked: !!ADMIN_KEY, leads, jobs, team: S.team.map((m) => admin ? m : { ...m, phone: undefined }), roles: ROLES,
+  return { admin: !!admin, locked: !!ADMIN_KEY, leads, jobs, team: S.team.map(({ tok: _t, ...m }) => admin ? m : { ...m, phone: undefined }), roles: ROLES,
     services: Object.fromEntries(Object.entries(SERVICES).map(([k, v]) => [k, v.label])),
     week: { sold: r2(sold), profit: r2(profit), margin: sold ? r2(profit / sold) : 0, jobs: closed.length,
       leads: S.leads.filter((l) => l.createdAt >= weekAgo).length }, twilio: !!(TW.sid && TW.token && TW.from) };
@@ -325,11 +329,13 @@ setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 25000).un
 
 // ---------- Limite simples por IP para quem cria coisas ----------
 const hits = new Map();
-function tooMany(req, max = 20) {
-  const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+function tooMany(req, bucket, max = 40) {
+  // o último endereço da lista é o que o próprio Render acrescenta (o cliente não consegue falsificar)
+  const xff = String(req.headers["x-forwarded-for"] || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const ip = bucket + ":" + (xff.length ? xff[xff.length - 1] : req.socket.remoteAddress || "");
   const t = now(), h = (hits.get(ip) || []).filter((x) => t - x < 60000);
   h.push(t); hits.set(ip, h);
-  if (hits.size > 5000) hits.clear();
+  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((x) => t - x < 60000)) hits.delete(k);
   return h.length > max;
 }
 
@@ -339,23 +345,35 @@ function json(res, code, obj) { res.writeHead(code, { "Content-Type": "applicati
 function body(req) {
   return new Promise((ok) => {
     let d = "", done = false; const fin = (v) => { if (!done) { done = true; ok(v); } };
-    req.on("data", (c) => { d += c; if (d.length > 1e5) { fin(null); req.destroy(); } });
-    req.on("end", () => { try { fin(JSON.parse(d || "{}")); } catch { fin({}); } });
+    let big = false;
+    req.on("data", (c) => { if (big) return; d += c; if (d.length > 1e5) { big = true; d = ""; } });  // ignora o resto e responde 413
+    req.on("end", () => { if (big) return fin(null); try { fin(JSON.parse(d || "{}")); } catch { fin({}); } });
     req.on("error", () => fin(null)); req.on("close", () => fin(null));
   });
 }
+const sha = (s) => crypto.createHash("sha256").update(String(s)).digest();
+const ADMIN_HASH = ADMIN_KEY ? sha(ADMIN_KEY) : null;
 function isAdmin(req, u) {
   if (!ADMIN_KEY) return true;                               // sem senha configurada: demo aberta
   const k = String(req.headers["x-admin-key"] || u.searchParams.get("k") || "");
-  return k.length === ADMIN_KEY.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(ADMIN_KEY));
+  return crypto.timingSafeEqual(sha(k), ADMIN_HASH);         // compara os resumos: mesmo tamanho sempre
 }
+// quem pode ver/responder as mensagens de uma pessoa: o painel (senha) ou o próprio celular dela (ficha)
+function canSee(to, tok, admin) {
+  if (admin) return true;
+  const who = to.startsWith("membro:") ? S.team.find((x) => "membro:" + x.id === to)
+    : to.startsWith("cliente:") ? S.leads.find((x) => "cliente:" + x.id === to) : null;
+  return !!(who && who.tok && typeof tok === "string" && crypto.timingSafeEqual(sha(tok), sha(who.tok)));
+}
+process.on("unhandledRejection", (e) => console.error("erro não tratado", e));
+process.on("uncaughtException", (e) => console.error("exceção", e));
 
 const server = http.createServer(async (req, res) => {
-  const u = new URL(req.url, "http://x");
-  const p = u.pathname;
-  if (!S.base && req.headers.host) S.base = (req.headers["x-forwarded-proto"] || "http") + "://" + req.headers.host;
-  const admin = isAdmin(req, u);
   try {
+    const u = new URL(req.url || "/", "http://x");
+    const p = u.pathname;
+    if (!S.base && req.headers.host) S.base = (req.headers["x-forwarded-proto"] || "http") + "://" + req.headers.host;
+    const admin = isAdmin(req, u);
     if (p === "/api/events") {
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
       res.write("data: hello\n\n"); clients.add(res); req.on("close", () => clients.delete(res)); return;
@@ -365,34 +383,37 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/gtiles") return json(res, 200, admin ? await googleTiles() : {});
     if (p === "/api/geotest") return admin ? json(res, 200, await geocode(String(u.searchParams.get("address") || "").slice(0, 200))) : json(res, 401, {});
     let m;
-    if ((m = p.match(/^\/api\/estimate\/(\w+)$/))) {           // só o necessário para a página do orçamento
+    if ((m = p.match(/^\/api\/estimate\/(\w+)$/))) {           // só o que o cliente precisa ver (nada de custo ou lucro)
       const l = S.leads.find((x) => x.id === m[1]); if (!l) return json(res, 404, {});
-      return json(res, 200, { id: l.id, name: l.name, address: l.address, sentAt: l.sentAt, createdAt: l.createdAt, estimate: l.estimate });
+      const e = l.estimate;
+      return json(res, 200, { id: l.id, name: l.name, address: l.address, sentAt: l.sentAt, createdAt: l.createdAt,
+        estimate: { label: e.label, thickness: e.thickness, area: e.area, unitPrice: e.unitPrice, price: e.price } });
     }
     if (p === "/api/messages") {
       const to = u.searchParams.get("to") || "";
       const known = to.startsWith("membro:") ? S.team.some((x) => "membro:" + x.id === to) : S.leads.some((x) => "cliente:" + x.id === to);
-      return json(res, 200, { known, messages: S.messages.filter((mm) => mm.to === to) });
+      if (known && !canSee(to, u.searchParams.get("t"), admin)) return json(res, 401, { error: "senha" });
+      return json(res, 200, { known, messages: known ? S.messages.filter((mm) => mm.to === to) : [] });
     }
     if (req.method === "POST") {
       const b = await body(req);
       if (!b || typeof b !== "object") return json(res, 413, { error: "grande demais" });
       if (p === "/api/leads") {
-        if (tooMany(req)) return json(res, 429, { error: "devagar" });
+        if (!admin && tooMany(req, "lead")) return json(res, 429, { error: "devagar" });
         if (b.source === "Telefone" && !admin) return json(res, 401, { error: "senha" });
-        const l = newLead(b); if (!l) return json(res, 507, { error: "cheio" });
-        return json(res, 200, { id: l.id });
+        const l = newLead(b);
+        return json(res, 200, { id: l.id, t: l.tok });
       }
       if (p === "/api/team") {
-        if (tooMany(req)) return json(res, 429, { error: "devagar" });
+        if (!admin && tooMany(req, "team")) return json(res, 429, { error: "devagar" });
         if (S.team.length >= LIMITS.team) return json(res, 507, { error: "cheio" });
         const role = has(ROLES, b.role) ? b.role : "equipe";
         if (role === "dono" && !admin) return json(res, 401, { error: "senha" });
-        const mem = { id: id(), name: String(b.name || "").trim().slice(0, 60) || "Sem nome", phone: String(b.phone || "").trim().slice(0, 30), role, joinedAt: now() };
+        const mem = { id: id(), tok: tok(), name: String(b.name || "").trim().slice(0, 60) || "Sem nome", phone: String(b.phone || "").trim().slice(0, 30), role, joinedAt: now() };
         S.team.push(mem);
         msg("membro:" + mem.id, `Bem-vindo ao time Driveway Plus, ${mem.name.split(" ")[0]}! 🎉\nVocê entrou como ${ROLES[role]}. A partir de agora você recebe aqui tudo o que é do seu setor.`);
         toOwner(`👤 ${mem.name} entrou no time como ${ROLES[role]}.`);
-        push(); return json(res, 200, { id: mem.id });
+        push(); return json(res, 200, { id: mem.id, t: mem.tok });
       }
       if ((m = p.match(/^\/api\/leads\/(\w+)\/(\w+)$/))) {
         if (!admin) return json(res, 401, { error: "senha" });
@@ -412,6 +433,7 @@ const server = http.createServer(async (req, res) => {
       }
       if ((m = p.match(/^\/api\/messages\/(\w+)\/answer$/))) {
         const mm = S.messages.find((x) => x.id === m[1]); if (!mm) return json(res, 404, {});
+        if (!canSee(mm.to, b.t, admin)) return json(res, 401, { error: "senha" });   // só o dono daquele celular (ou o painel)
         answer(mm, String(b.answer || "")); push(); return json(res, 200, { ok: true });
       }
       if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); seed(); push(); return json(res, 200, { ok: true }); }
@@ -426,7 +448,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": TYPES[path.extname(f)] || "application/octet-stream", "Cache-Control": "no-cache" });
       res.end(data);
     });
-  } catch (e) { console.error(e); json(res, 500, { error: "erro" }); }
+  } catch (e) { console.error(e); if (!res.headersSent) json(res, 500, { error: "erro" }); else res.end(); }
 });
 if (require.main === module) server.listen(PORT, () => console.log("Driveway Plus demo na porta " + PORT));
 module.exports = { estimate, polygonSqft, rectAround, cleanPolygon, server };

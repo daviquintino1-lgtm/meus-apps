@@ -23,6 +23,7 @@ body{background:#efe7de}
 <script>
 const qs = new URLSearchParams(location.search);
 const quem = qs.get("quem") || "";
+const tk = qs.get("t") || "";   // ficha secreta deste celular
 const chat = document.getElementById("chat");
 let lastCount = -1;
 
@@ -33,8 +34,9 @@ async function fillPicker() {
     .concat(s.team.map((m) => ["membro:" + m.id, `${m.name} · ${s.roles[m.role]}`]))
     .concat(s.leads.filter((l) => !l.demo).map((l) => ["cliente:" + l.id, `Cliente: ${l.name}`]));
   if (document.activeElement === pick) return;   // não fecha a lista enquanto a pessoa escolhe
+  if (!s.admin) { pick.style.display = "none"; if (!quem) chat.innerHTML = '<div class="note">Abra esta tela pelo link que chegou no seu celular.</div>'; return; }  // só o painel vê os celulares de todos
   pick.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}" ${v === quem ? "selected" : ""}>${esc(t)}</option>`).join("");
-  pick.onchange = () => { if (pick.value) location.search = "?quem=" + encodeURIComponent(pick.value); };
+  pick.onchange = () => { if (pick.value) location.search = "?quem=" + encodeURIComponent(pick.value); }; // painel: a senha já vai junto
   if (quem.startsWith("membro:")) { const m = s.team.find((x) => "membro:" + x.id === quem); if (m) { document.getElementById("who").textContent = "Driveway Plus — time"; document.getElementById("sub").textContent = `Celular de ${m.name} (${s.roles[m.role]})`; } }
   if (quem.startsWith("cliente:")) { const l = s.leads.find((x) => "cliente:" + x.id === quem); if (l) document.getElementById("sub").textContent = `Phone of ${l.name}`; }
   if (!quem) chat.innerHTML = '<div class="note">Escolha no menu acima de quem é o celular que você quer ver.</div>';
@@ -45,7 +47,8 @@ function linkify(t) { return esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$
 async function load() {
   if (!quem) return;
   let r;
-  try { r = await api("/api/messages?to=" + encodeURIComponent(quem)); } catch (e) { return; }
+  try { r = await api("/api/messages?to=" + encodeURIComponent(quem) + "&t=" + encodeURIComponent(tk)); }
+  catch (e) { if (e.status === 401) chat.innerHTML = '<div class="note">Esta conversa é de outra pessoa. Abra pelo link que chegou no seu celular.</div>'; return; }
   if (!r.known) {
     chat.innerHTML = `<div class="note">O servidor da demonstração reiniciou e esta conversa foi apagada.<br>${quem.startsWith("membro:")
       ? '<a href="time.html">Entrar no time de novo</a>' : '<a href="pedido.html">Fazer o pedido de novo</a>'}</div>`;
@@ -61,9 +64,9 @@ async function load() {
 }
 chat.addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-m]"); if (!b) return;
-  b.disabled = true; try { await api(`/api/messages/${b.dataset.m}/answer`, { answer: b.dataset.a }); } catch (e) { b.disabled = false; }
+  b.disabled = true; try { await api(`/api/messages/${b.dataset.m}/answer`, { answer: b.dataset.a, t: tk }); } catch (e) { b.disabled = false; }
 });
-fillPicker(); load();
+fillPicker().catch(() => {}); load();
 live(() => { load(); fillPicker().catch(() => {}); });
 </script>
 </body></html>
