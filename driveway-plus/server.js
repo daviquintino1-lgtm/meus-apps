@@ -410,7 +410,11 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === "/api/team") {
         if (!admin && tooMany(req, "team")) return json(res, 429, { error: "devagar" });
-        if (S.team.length >= LIMITS.team) return json(res, 507, { error: "cheio" });
+        if (S.team.length >= LIMITS.team) {   // cheio: sai o membro mais antigo que não é de exemplo
+          const old = S.team.findIndex((x) => !x.demo && x.role !== "dono");
+          if (old < 0) return json(res, 507, { error: "cheio" });
+          const gone = S.team.splice(old, 1)[0]; S.messages = S.messages.filter((mm) => mm.to !== "membro:" + gone.id);
+        }
         const role = has(ROLES, b.role) ? b.role : "equipe";
         if (role === "dono" && !admin) return json(res, 401, { error: "senha" });
         const mem = { id: id(), tok: tok(), name: String(b.name || "").trim().slice(0, 60) || "Sem nome", phone: String(b.phone || "").trim().slice(0, 30), role, joinedAt: now() };

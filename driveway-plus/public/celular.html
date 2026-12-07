@@ -50,8 +50,9 @@ async function load() {
   try { r = await api("/api/messages?to=" + encodeURIComponent(quem) + "&t=" + encodeURIComponent(tk)); }
   catch (e) { if (e.status === 401) chat.innerHTML = '<div class="note">Esta conversa é de outra pessoa. Abra pelo link que chegou no seu celular.</div>'; return; }
   if (!r.known) {
-    chat.innerHTML = `<div class="note">O servidor da demonstração reiniciou e esta conversa foi apagada.<br>${quem.startsWith("membro:")
+    chat.innerHTML = `<div class="note">${adminKey() ? "A demonstração foi recomeçada. Escolha a pessoa de novo no menu acima." : "O servidor da demonstração reiniciou e esta conversa foi apagada."}<br>${adminKey() ? "" : quem.startsWith("membro:")
       ? '<a href="time.html">Entrar no time de novo</a>' : '<a href="pedido.html">Fazer o pedido de novo</a>'}</div>`;
+    fillPicker().catch(() => {});
     return;
   }
   const ms = r.messages;

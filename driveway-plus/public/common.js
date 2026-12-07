@@ -11,7 +11,7 @@ function adminKey() { try { return localStorage.getItem("dpk") || ""; } catch (e
 async function api(path, data) {
   const headers = { "x-admin-key": adminKey() };
   const opts = data === undefined ? { cache: "no-store", headers, signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined } :
-    { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(data) };
+    { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(data), signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined };
   const r = await fetch(path, opts);
   let j = null; try { j = await r.json(); } catch (e) {}
   if (!r.ok) { const err = new Error((j && j.error) || "HTTP " + r.status); err.status = r.status; throw err; }
