@@ -11,7 +11,7 @@ const PUBLIC = path.join(__dirname, "public");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const has = (obj, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(obj, k);
 
-// ---------- Preços de mercado (Atlanta / Geórgia, pesquisa de 12/2026) ----------
+// ---------- Preços de mercado: só médias da Geórgia / Atlanta (pesquisa de 12/2026) ----------
 // "fonte" = número de guia de preços; "estimativa" = conta nossa, para trocar pelo número real da empresa.
 const P = {
   concreteYd3: 143.5,   // fonte: concreto pronto entregue na Geórgia, $135–$152/yd³ (Drivewayz USA 2026)
@@ -23,27 +23,27 @@ const P = {
   prepLaborSqft: 1.50,  // estimativa: escavar, nivelar, compactar e montar forma
   stampMatSqft: 1.25,   // estimativa: endurecedor colorido, desmoldante e selante
   stampLaborSqft: 3.00, // fonte: mão de obra extra do carimbo, $2–$3/sq ft (HomeAdvisor)
-  wallMatSqft: 14,      // estimativa, dentro de $10–$35 de bloco e material por sq ft de face (LatestCost 2026)
-  wallLaborSqft: 8,     // estimativa
-  pitMat: 170,          // estimativa: ~$110 de bloco (HomeAdvisor) + brita, aro e cola refratária
-  pitLabor: 250,        // estimativa: meio dia de uma dupla
+  wallMatSqft: 14,      // estimativa: bloco, cap, brita, dreno e manta por sq ft de face
+  wallLaborSqft: 15,    // estimativa para Atlanta
+  pitMat: 785,          // estimativa: kit de bloco + aro de aço + brita + cola refratária
+  pitLabor: 380,        // estimativa: ~1 dia de uma dupla em Atlanta
 };
 // price = preço de venda de mercado, por unidade
 const SERVICES = {
-  "Driveway 4in":     { label: "Concrete driveway (4\")", kind: "slab", thickness: 4, unit: "sq ft", price: 8.50,
-    src: "Atlanta 2026: ~$8,50/sq ft (BuildFolio); Geórgia $6,85–$10,40 (Drivewayz USA)" },
+  "Driveway 4in":     { label: "Concrete driveway (4\")", kind: "slab", thickness: 4, unit: "sq ft", price: 8.63,
+    src: "média da Geórgia: $6,85–$10,40/sq ft (Drivewayz USA 2026)" },
   "Driveway 6in":     { label: "Concrete driveway (6\")", kind: "slab", thickness: 6, unit: "sq ft", price: 10.40,
-    src: "topo da faixa da Geórgia ($10,40/sq ft, Drivewayz USA), por levar 50% mais concreto" },
-  "Walkway":          { label: "Walkway", kind: "slab", thickness: 4, unit: "sq ft", price: 8.63,
-    src: "média $8,63/sq ft, faixa $5,89–$12 (LawnStarter)" },
-  "Patio 4in":        { label: "Patio (4\")", kind: "slab", thickness: 4, unit: "sq ft", price: 10.00,
-    src: "média ~$10/sq ft num pátio 12×24 (Inch Calculator 2026)" },
-  "Stamped Concrete": { label: "Stamped concrete", kind: "slab", thickness: 4, unit: "sq ft", price: 15.00, stamped: true,
-    src: "desenho intermediário $12–$18/sq ft (HomeAdvisor / Bob Vila)" },
-  "Retaining Wall":   { label: "Retaining wall (block)", kind: "wall", unit: "sq ft de face", price: 30.00,
-    src: "bloco de contenção $18–$35 por sq ft de face (DG Floors 2026)" },
-  "Fire Pit":         { label: "Fire pit (concrete block, 36\")", kind: "pit", unit: "un", price: 600,
-    src: "fire pit de bloco de concreto instalado, média $600 (Angi)" },
+    src: "topo da faixa da Geórgia ($10,40/sq ft, Drivewayz USA): leva 50% mais concreto" },
+  "Walkway":          { label: "Walkway", kind: "slab", thickness: 4, unit: "sq ft", price: 11.00,
+    src: "média do norte de Atlanta: walkway de concreto $8–$14/sq ft" },
+  "Patio 4in":        { label: "Patio (4\")", kind: "slab", thickness: 4, unit: "sq ft", price: 10.25,
+    src: "média de Atlanta: $8–$14/sq ft (Angi) e $7–$12/sq ft (HomeBlue)" },
+  "Stamped Concrete": { label: "Stamped concrete", kind: "slab", thickness: 4, unit: "sq ft", price: 13.50, stamped: true,
+    src: "média de Atlanta: $10–$17/sq ft (HomeBlue)" },
+  "Retaining Wall":   { label: "Retaining wall (block)", kind: "wall", unit: "sq ft de face", price: 35.00,
+    src: "Atlanta, muro de bloco: $15–$30 (homeyou) a $35–$49 (Metro Atlanta) por sq ft de face" },
+  "Fire Pit":         { label: "Fire pit (built, 36\")", kind: "pit", unit: "un", price: 1818,
+    src: "média de Atlanta: $1.212–$2.424 por fire pit construído (ContractorPlus)" },
 };
 const DEFAULT_QTY = { "Driveway 4in": 600, "Driveway 6in": 600, "Walkway": 120, "Patio 4in": 300,
   "Stamped Concrete": 300, "Retaining Wall": 100, "Fire Pit": 1 };
