@@ -426,6 +426,7 @@ async function loadSaved() {
   try {
     const d = await dbCall("driveway_load", {});
     if (d && Array.isArray(d.leads) && Array.isArray(d.team)) { S = { messages: [], jobs: [], ...d }; console.log("dados recuperados:", S.leads.length, "leads"); }
+    else saveSoon(); // banco vazio: guarda o começo da demonstração
   } catch (e) { console.error("não carregou os dados salvos:", e.message); }
 }
 setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 25000).unref();
