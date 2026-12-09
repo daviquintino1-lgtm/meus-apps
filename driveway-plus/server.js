@@ -11,45 +11,106 @@ const PUBLIC = path.join(__dirname, "public");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const has = (obj, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(obj, k);
 
-// ---------- Tabela de preços (planilha Driveway_plus_estimate Beta — VALORES DE EXEMPLO) ----------
-const SERVICES = {
-  "Driveway 4in":     { label: "Concrete driveway (4\")",  cost: 9.60,  margin: 0.25, thickness: 4 },
-  "Driveway 6in":     { label: "Concrete driveway (6\")",  cost: 13.60, margin: 0.25, thickness: 6 },
-  "Walkway":          { label: "Walkway",                  cost: 9.40,  margin: 0.25, thickness: 4 },
-  "Patio 4in":        { label: "Patio (4\")",              cost: 8.40,  margin: 0.25, thickness: 4 },
-  "Stamped Concrete": { label: "Stamped concrete",         cost: 14.85, margin: 0.25, thickness: 4 },
-  "Retaining Wall":   { label: "Retaining wall",           cost: 13.65, margin: 0.50, thickness: 8 },
-  "Fire Pit":         { label: "Fire pit",                 cost: 16.60, margin: 0.55, thickness: 4 },
+// ---------- Preços de mercado (Atlanta / Geórgia, pesquisa de 12/2026) ----------
+// "fonte" = número de guia de preços; "estimativa" = conta nossa, para trocar pelo número real da empresa.
+const P = {
+  concreteYd3: 143.5,   // fonte: concreto pronto entregue na Geórgia, $135–$152/yd³ (Drivewayz USA 2026)
+  shortLoadYd3: 70,     // fonte: carga pequena (< 5 yd³), +$60–$80/yd³ (Drivewayz USA 2026)
+  meshSqft: 0.35,       // fonte: tela soldada (wire mesh), $0,35/sq ft (HomeAdvisor / LawnStarter)
+  pourLaborYd3: 72,     // fonte: lançar e acabar o concreto na Geórgia, ~$72/yd³ (concrete-calc, Georgia)
+  gravelTon: 35,        // estimativa: brita #57 da base, por tonelada
+  formsMiscSqft: 0.40,  // estimativa: forma, junta, cura e consumíveis
+  prepLaborSqft: 1.50,  // estimativa: escavar, nivelar, compactar e montar forma
+  stampMatSqft: 1.25,   // estimativa: endurecedor colorido, desmoldante e selante
+  stampLaborSqft: 3.00, // fonte: mão de obra extra do carimbo, $2–$3/sq ft (HomeAdvisor)
+  wallMatSqft: 14,      // estimativa, dentro de $10–$35 de bloco e material por sq ft de face (LatestCost 2026)
+  wallLaborSqft: 8,     // estimativa
+  pitMat: 170,          // estimativa: ~$110 de bloco (HomeAdvisor) + brita, aro e cola refratária
+  pitLabor: 250,        // estimativa: meio dia de uma dupla
 };
-const DEFAULT_SQFT = { "Driveway 4in": 600, "Driveway 6in": 600, "Walkway": 120, "Patio 4in": 300,
-  "Stamped Concrete": 300, "Retaining Wall": 100, "Fire Pit": 35 };
+// price = preço de venda de mercado, por unidade
+const SERVICES = {
+  "Driveway 4in":     { label: "Concrete driveway (4\")", kind: "slab", thickness: 4, unit: "sq ft", price: 8.50,
+    src: "Atlanta 2026: ~$8,50/sq ft (BuildFolio); Geórgia $6,85–$10,40 (Drivewayz USA)" },
+  "Driveway 6in":     { label: "Concrete driveway (6\")", kind: "slab", thickness: 6, unit: "sq ft", price: 10.40,
+    src: "topo da faixa da Geórgia ($10,40/sq ft, Drivewayz USA), por levar 50% mais concreto" },
+  "Walkway":          { label: "Walkway", kind: "slab", thickness: 4, unit: "sq ft", price: 8.63,
+    src: "média $8,63/sq ft, faixa $5,89–$12 (LawnStarter)" },
+  "Patio 4in":        { label: "Patio (4\")", kind: "slab", thickness: 4, unit: "sq ft", price: 10.00,
+    src: "média ~$10/sq ft num pátio 12×24 (Inch Calculator 2026)" },
+  "Stamped Concrete": { label: "Stamped concrete", kind: "slab", thickness: 4, unit: "sq ft", price: 15.00, stamped: true,
+    src: "desenho intermediário $12–$18/sq ft (HomeAdvisor / Bob Vila)" },
+  "Retaining Wall":   { label: "Retaining wall (block)", kind: "wall", unit: "sq ft de face", price: 30.00,
+    src: "bloco de contenção $18–$35 por sq ft de face (DG Floors 2026)" },
+  "Fire Pit":         { label: "Fire pit (concrete block, 36\")", kind: "pit", unit: "un", price: 600,
+    src: "fire pit de bloco de concreto instalado, média $600 (Angi)" },
+};
+const DEFAULT_QTY = { "Driveway 4in": 600, "Driveway 6in": 600, "Walkway": 120, "Patio 4in": 300,
+  "Stamped Concrete": 300, "Retaining Wall": 100, "Fire Pit": 1 };
+const DEFAULT_SQFT = DEFAULT_QTY;
 const MAX_SQFT = 50000;
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const ceilClean = (n) => Math.ceil(Math.round(n * 1e6) / 1e6);   // tira o erro de ponto flutuante antes de arredondar para cima
 
-function estimate(service, sqft) {
+function estimate(service, qty) {
   const s = has(SERVICES, service) ? SERVICES[service] : SERVICES["Driveway 4in"];
-  const area = Math.min(MAX_SQFT, Math.max(0, Math.round(+sqft || 0)));
-  const yd3 = (area * s.thickness / 12) / 27;
-  const dry = yd3 * 1.05;                       // volume com 5% de perda (planilha)
-  const cimento = dry / 7, areia = dry * 2 / 7, brita = dry * 4 / 7;
-  const cost = area * s.cost;
-  const price = cost * (1 + s.margin);
-  return {
-    service, label: s.label, area, thickness: s.thickness, unitCost: s.cost, margin: s.margin,
-    unitPrice: Math.round(s.cost * (1 + s.margin) * 10000) / 10000, cost: r2(cost), price: r2(price), profit: r2(price - cost),
-    concreteYd3: r2(dry),                       // o que o caminhão leva (com a perda)
-    materials: [
-      { item: "Concreto (pronto)", qty: r2(dry), unit: "yd³" },
-      { item: "Cimento", qty: ceilClean(cimento * 27), unit: "sacos", mix: true },
-      { item: "Areia", qty: r2(areia * 1.35), unit: "ton", mix: true },
-      { item: "Brita", qty: r2(brita * 1.5), unit: "ton", mix: true },
-      { item: "Rebar", qty: area, unit: "ft" },
-      { item: "Form lumber", qty: ceilClean(area * 0.25), unit: "ft" },
+  const area = Math.min(s.kind === "pit" ? 20 : MAX_SQFT, Math.max(0, Math.round(+qty || 0)));
+  let materials = [], mat = 0, labor = 0, truck = 0;
+  if (s.kind === "slab") {
+    const yd3 = (area * s.thickness / 12) / 27;
+    const order = yd3 * 1.05;                                  // 5% de perda
+    const baseT = area * (4 / 12) / 27 * 1.4;                   // base de brita de 4", ~1,4 t por yd³
+    const perim = 6 * Math.sqrt(area / 2);                      // perímetro de um retângulo 1:2
+    const cim = order / 7, are = order * 2 / 7, bri = order * 4 / 7;
+    truck = r2(order);
+    mat = order * P.concreteYd3 + (order > 0 && order < 5 ? order * P.shortLoadYd3 : 0)
+      + baseT * P.gravelTon + area * P.meshSqft + area * P.formsMiscSqft + (s.stamped ? area * P.stampMatSqft : 0);
+    labor = yd3 * P.pourLaborYd3 + area * P.prepLaborSqft + (s.stamped ? area * P.stampLaborSqft : 0);
+    materials = [
+      { item: "Concreto pronto (com 5% de perda)", qty: r2(order), unit: "yd³" },
+      { item: "Brita #57 para a base (4\")", qty: r2(baseT), unit: "ton" },
+      { item: "Tela soldada (wire mesh)", qty: ceilClean(area * 1.1), unit: "sq ft" },
       { item: "Fibermesh", qty: ceilClean(yd3), unit: "sacos" },
-      { item: "Expansion joint", qty: ceilClean(area * 0.25), unit: "ft" },
-    ],
+      { item: "Forma (2x4 / 2x6)", qty: ceilClean(perim), unit: "ft" },
+      { item: "Junta de expansão", qty: ceilClean(area * 0.1), unit: "ft" },
+      { item: "Produto de cura", qty: ceilClean(area / 200), unit: "gal" },
+      ...(s.stamped ? [
+        { item: "Endurecedor colorido (60 lb)", qty: ceilClean(area / 100), unit: "sacos" },
+        { item: "Desmoldante (release)", qty: ceilClean(area / 1000), unit: "baldes" },
+        { item: "Selante", qty: ceilClean(area / 250), unit: "gal" },
+      ] : []),
+      { item: "Cimento", qty: ceilClean(cim * 27), unit: "sacos", mix: true },
+      { item: "Areia", qty: r2(are * 1.35), unit: "ton", mix: true },
+      { item: "Brita", qty: r2(bri * 1.5), unit: "ton", mix: true },
+    ];
+  } else if (s.kind === "wall") {                              // área = face da parede (comprimento × ~3 ft de altura)
+    const len = area / 3;
+    mat = area * P.wallMatSqft; labor = area * P.wallLaborSqft;
+    materials = [
+      { item: "Bloco de contenção (~0,67 sq ft de face)", qty: ceilClean(area * 1.5), unit: "blocos" },
+      { item: "Bloco de acabamento (cap)", qty: ceilClean(len / 1.33), unit: "blocos" },
+      { item: "Brita de drenagem atrás da parede", qty: r2(area * 0.052), unit: "ton" },
+      { item: "Tubo de dreno perfurado 4\"", qty: ceilClean(len), unit: "ft" },
+      { item: "Manta geotêxtil", qty: ceilClean(area * 1.2), unit: "sq ft" },
+      { item: "Brita compactada para a base (vala 2 ft × 6\")", qty: r2(len * 1 / 27 * 1.4), unit: "ton" },
+    ];
+  } else {                                                     // fire pit: por unidade
+    mat = area * P.pitMat; labor = area * P.pitLabor;
+    materials = [
+      { item: "Bloco de concreto para fire pit", qty: area * 40, unit: "blocos" },
+      { item: "Aro de aço (insert) 36\"", qty: area, unit: "un" },
+      { item: "Cola refratária", qty: area * 2, unit: "tubos" },
+      { item: "Brita para o fundo", qty: r2(area * 0.25), unit: "ton" },
+    ];
+  }
+  const cost = mat + labor, price = area * s.price;
+  return {
+    service, label: s.label, kind: s.kind, unitLabel: s.unit, area, thickness: s.thickness || null,
+    unitPrice: s.price, price: r2(price),
+    matCost: r2(mat), laborCost: r2(labor), cost: r2(cost), unitCost: area ? r2(cost / area) : 0,
+    profit: r2(price - cost), margin: cost ? r2((price - cost) / cost) : 0,
+    concreteYd3: truck, materials, src: s.src,
   };
 }
 
@@ -125,10 +186,10 @@ async function googleTiles() {
     const r = await fetch("https://tile.googleapis.com/v1/createSession?key=" + encodeURIComponent(key), {
       method: "POST", headers, body: JSON.stringify({ mapType: "satellite", language: "en-US", region: "US" }), signal: AbortSignal.timeout(8000) });
     const j = await r.json();
-    if (!j.session) { console.error("google tiles", JSON.stringify(j).slice(0, 300)); return {}; }
+    if (!j.session) { console.error("google tiles", JSON.stringify(j).slice(0, 300)); return { key }; }
     gSession = { session: j.session, until: Math.min(Number(j.expiry) * 1000 || 0, Date.now() + 7 * DAY) - 3600000 };
     return { session: j.session, key };
-  } catch (e) { console.error("google tiles", e.message); return {}; }
+  } catch (e) { console.error("google tiles", e.message); return { key }; }
 }
 
 // ---------- WhatsApp de verdade (opcional): Twilio, se as variáveis existirem ----------
@@ -230,7 +291,7 @@ async function locateLead(state, l, hint) {
   if (g && !l.geo) { l.geo = g; if (!l.polygon) l.polygon = rectAround(g.lat, g.lng, hint); }
   if (l.status === "novo") {                         // só muda se ninguém mexeu nele enquanto procurava
     l.status = "orcado";
-    toOwner(`📐 Orçamento pré-pronto para ${l.name}: ~${l.estimate.area} sq ft, ${money(l.estimate.price)}. ${g ? "Confira o contorno no satélite e aprove." : "Não achei o endereço no mapa até o número — confira a medida."}`, { leadId: l.id, buttons: ["Aprovar e enviar"] });
+    toOwner(`📐 Orçamento pré-pronto para ${l.name}: ~${l.estimate.area} ${l.estimate.unitLabel}, ${money(l.estimate.price)}. ${g ? "Confira o contorno no satélite e aprove." : "Não achei o endereço no mapa até o número — confira a medida."}`, { leadId: l.id, buttons: ["Aprovar e enviar"] });
   }
   push();
 }
@@ -241,7 +302,7 @@ function sendEstimate(l) {
   if (l.status !== "novo" && l.status !== "orcado") return false;   // já enviado, fechado ou perdido
   l.status = "enviado"; l.sentAt = now(); l.followups = [];
   const link = `${S.base}/orcamento.html?id=${l.id}`;
-  msg("cliente:" + l.id, `Hi ${l.name.split(" ")[0]}, your estimate is ready: ${l.estimate.label}, about ${l.estimate.area} sq ft — ${money(l.estimate.price)}.\nSee the details here: ${link}\nReply YES to schedule.`, { leadId: l.id, buttons: ["YES, schedule it"], link });
+  msg("cliente:" + l.id, `Hi ${l.name.split(" ")[0]}, your estimate is ready: ${l.estimate.label}, ${l.estimate.area} ${l.estimate.unitLabel === "un" ? "unit(s)" : l.estimate.unitLabel.replace("de face", "of wall face")} — ${money(l.estimate.price)}.\nSee the details here: ${link}\nReply YES to schedule.`, { leadId: l.id, buttons: ["YES, schedule it"], link });
   toOwner(`📤 Orçamento enviado para ${l.name} (${money(l.estimate.price)}). Se ele não responder, eu faço o follow-up.`);
   return true;
 }
@@ -259,23 +320,34 @@ function closeDeal(l, date) {
   if (l.status !== "enviado" && l.status !== "orcado") return;
   if (S.jobs.some((j) => j.leadId === l.id)) return;       // nunca duas obras para o mesmo cliente
   l.status = "fechado"; l.closedAt = now();
-  const d = date || new Date(now() + 3 * DAY).toISOString().slice(0, 10);
-  const job = { id: id(), leadId: l.id, date: d, status: "agendada", confirmations: {}, createdAt: now() };
+  const job = { id: id(), leadId: l.id, date: null, status: "a agendar", confirmations: {}, createdAt: now() };
   S.jobs.push(job);
+  const e = l.estimate;
+  msg("cliente:" + l.id, `Great news, ${l.name.split(" ")[0]}! Your project is confirmed. ✅\nWe'll send you the installation date here shortly.`);
+  toOwner(`✅ FECHOU: ${l.name} — ${money(e.price)} (lucro previsto ${money(e.profit)}).\n📅 Escolha a data da obra no painel: assim que marcar, eu aviso o cliente, compras, motorista e equipe.`);
+  if (date) scheduleJob(job, date);
+}
+
+function scheduleJob(job, d) {
+  const l = S.leads.find((x) => x.id === job.leadId); if (!l) return false;
+  const first = !job.date;
+  job.date = d; job.status = "agendada"; job.confirmations = {};
   const dia = new Date(d + "T12:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
   const e = l.estimate;
-  msg("cliente:" + l.id, `Great news, ${l.name.split(" ")[0]}! You're scheduled for ${new Date(d + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}. Our crew will arrive around 7 AM. 🚧`);
-  toOwner(`✅ FECHOU: ${l.name} — ${money(e.price)} (lucro previsto ${money(e.profit)}). Avisei compras, motorista e equipe.`);
+  msg("cliente:" + l.id, `${first ? "📅" : "📅 Date changed:"} ${l.name.split(" ")[0]}, your installation is scheduled for ${new Date(d + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}. Our crew will arrive around 7 AM. 🚧`);
+  toOwner(`📅 Obra de ${l.name} marcada para ${dia}. Avisei compras, motorista e equipe.`);
   for (const m of S.team) {
     let text = null;
     if (m.role === "compras") text = `📦 Obra fechada: ${l.name} (${l.address}), ${dia}.\nSeparar material:\n` +
       e.materials.filter((x) => x.qty > 0 && !x.mix).map((x) => `• ${x.item}: ${x.qty} ${x.unit}`).join("\n") +
-      `\n(Se for misturar na obra: ` + e.materials.filter((x) => x.mix).map((x) => `${x.item.toLowerCase()} ${x.qty} ${x.unit}`).join(", ") + ")";
-    if (m.role === "motorista") text = `🚚 Entrega ${dia}, 6h30\nEndereço: ${l.address}\nCarga: ${e.concreteYd3} yd³ de concreto + forma e rebar.`;
-    if (m.role === "equipe") text = `👷 Obra ${dia}, 7h\n${e.label} — ${e.area} sq ft\nEndereço: ${l.address}`;
+      (e.materials.some((x) => x.mix) ? `\n(Se for misturar na obra: ` + e.materials.filter((x) => x.mix).map((x) => `${x.item.toLowerCase()} ${x.qty} ${x.unit}`).join(", ") + ")" : "");
+    if (m.role === "motorista") text = `🚚 Entrega ${dia}, 6h30\nEndereço: ${l.address}\nCarga: ` + (e.concreteYd3 ? `${e.concreteYd3} yd³ de concreto + brita, tela e forma.` : e.materials.slice(0, 3).map((x) => `${x.qty} ${x.unit} de ${x.item.toLowerCase()}`).join(", ") + ".");
+    if (m.role === "equipe") text = `👷 Obra ${dia}, 7h\n${e.label} — ${e.area} ${e.unitLabel}\nEndereço: ${l.address}`;
     if (text) { job.confirmations[m.id] = "pendente"; msg("membro:" + m.id, text, { jobId: job.id, buttons: m.role === "compras" ? ["Comprado ✅", "Falta material"] : ["Confirmo ✅", "Não posso"] }); }
   }
+  return true;
 }
+
 
 function answer(m, ans) {
   if (m.answered || !m.buttons || !m.buttons.includes(ans)) return;
@@ -306,12 +378,12 @@ function view(admin) {
   const leads = S.leads.map((l) => {
     const o = { ...l, label: SERVICES[l.service].label, daysSinceSent: l.sentAt ? Math.floor((now() - l.sentAt) / DAY) : null };
     delete o.tok;
-    if (!admin) { delete o.phone; delete o.email; const e = o.estimate; o.estimate = { ...e, cost: undefined, unitCost: undefined, margin: undefined, profit: undefined }; }
+    if (!admin) { delete o.phone; delete o.email; const e = o.estimate; o.estimate = { ...e, cost: undefined, unitCost: undefined, margin: undefined, profit: undefined, matCost: undefined, laborCost: undefined, src: undefined }; }
     return o;
   });
   const jobs = S.jobs.map((j) => {
     const l = S.leads.find((x) => x.id === j.leadId) || {};
-    const e = l.estimate && (admin ? l.estimate : { ...l.estimate, cost: undefined, unitCost: undefined, margin: undefined, profit: undefined });
+    const e = l.estimate && (admin ? l.estimate : { ...l.estimate, cost: undefined, unitCost: undefined, margin: undefined, profit: undefined, matCost: undefined, laborCost: undefined, src: undefined });
     return { ...j, name: l.name, address: l.address, estimate: e,
       people: Object.entries(j.confirmations).map(([mid, st]) => { const m = S.team.find((x) => x.id === mid) || {}; return { name: m.name, role: m.role, st }; }) };
   });
@@ -390,7 +462,7 @@ const server = http.createServer(async (req, res) => {
       const l = S.leads.find((x) => x.id === m[1]); if (!l) return json(res, 404, {});
       const e = l.estimate;
       return json(res, 200, { id: l.id, name: l.name, address: l.address, sentAt: l.sentAt, createdAt: l.createdAt,
-        estimate: { label: e.label, thickness: e.thickness, area: e.area, unitPrice: e.unitPrice, price: e.price } });
+        estimate: { label: e.label, kind: e.kind, unitLabel: e.unitLabel, thickness: e.thickness, area: e.area, unitPrice: e.unitPrice, price: e.price } });
     }
     if (p === "/api/messages") {
       const to = u.searchParams.get("to") || "";
@@ -430,9 +502,17 @@ const server = http.createServer(async (req, res) => {
         if (act === "polygon") {
           const poly = cleanPolygon(b.polygon, l.geo);
           if (!poly) return json(res, 400, { error: "contorno inválido" });
-          l.polygon = poly; l.areaSqft = Math.round(polygonSqft(poly)); l.manualArea = false; recalc(l);
+          l.polygon = poly; if (SERVICES[l.service].kind === "slab") { l.areaSqft = Math.round(polygonSqft(poly)); l.manualArea = false; recalc(l); }
         } else if (act === "area" && +b.sqft > 0) { l.areaSqft = Math.min(Math.round(+b.sqft), MAX_SQFT); l.manualArea = true; recalc(l); }
-        else if (act === "service" && has(SERVICES, b.service)) { l.service = b.service; recalc(l); }
+        else if (act === "service" && has(SERVICES, b.service)) {
+          const before = SERVICES[l.service].kind, after = SERVICES[b.service].kind;
+          l.service = b.service;
+          if (before !== after) {          // mudou o tipo de medida (piso / face da parede / unidade): começa do valor padrão
+            if (after === "slab" && l.polygon) { l.areaSqft = Math.round(polygonSqft(l.polygon)); l.manualArea = false; }
+            else { l.areaSqft = DEFAULT_QTY[b.service]; l.manualArea = after === "slab"; }
+          }
+          recalc(l);
+        }
         else if (act === "send") sendEstimate(l);
         else if (act === "followup") followUp(l);
         else if (act === "close") closeDeal(l, /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : null);
@@ -443,6 +523,12 @@ const server = http.createServer(async (req, res) => {
         const mm = S.messages.find((x) => x.id === m[1]); if (!mm) return json(res, 404, {});
         if (!canSee(mm.to, b.t, admin)) return json(res, 401, { error: "senha" });   // só o dono daquele celular (ou o painel)
         answer(mm, String(b.answer || "")); push(); return json(res, 200, { ok: true });
+      }
+      if ((m = p.match(/^\/api\/jobs\/(\w+)\/schedule$/))) {
+        if (!admin) return json(res, 401, { error: "senha" });
+        const job = S.jobs.find((x) => x.id === m[1]); if (!job) return json(res, 404, {});
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || "") || isNaN(new Date(b.date + "T12:00"))) return json(res, 400, { error: "data" });
+        scheduleJob(job, b.date); push(); return json(res, 200, { ok: true });
       }
       if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); seed(); push(); return json(res, 200, { ok: true }); }
       return json(res, 404, { error: "rota" });

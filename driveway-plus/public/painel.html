@@ -43,7 +43,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
 .mapbar{position:absolute;z-index:500;left:10px;right:10px;bottom:22px;display:flex;gap:6px;flex-wrap:wrap}
 .mapbar button,.mapbar a{font-size:13px;padding:8px 11px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .mapbar .danger{background:#c62828;color:#fff}
-.areatag{position:absolute;z-index:500;right:10px;top:10px;background:var(--navy);color:#fff;font-weight:700;padding:7px 12px;border-radius:9px;max-width:60%}
+.areatag{position:absolute;z-index:500;right:10px;top:54px;background:var(--navy);color:#fff;font-weight:700;padding:7px 12px;border-radius:9px;max-width:60%}
 /* área de toque grande (44 px) em volta de cada ponto */
 .hit{width:44px;height:44px;margin:-22px 0 0 -22px;display:grid;place-items:center;touch-action:none}
 .hit.tiny{width:22px;height:22px;margin:-11px 0 0 -11px}
@@ -54,6 +54,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
 .len{transform:translate(-50%,-160%);width:max-content;background:rgba(20,33,61,.85);color:#fff;font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
 .pin{transform:translate(-50%,-100%);width:max-content;display:flex;align-items:center;gap:4px;background:#fff;border:2px solid #c62828;color:#c62828;border-radius:16px;padding:2px 8px 2px 4px;font-size:12px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:none}
 .pin span{font-size:15px}
+.note-box{background:#f4f3ef;border-radius:9px;padding:9px 10px;margin-top:10px;font-size:14px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(30px);opacity:0;transition:.25s;background:#14213d;color:#fff;padding:12px 16px;border-radius:12px;font-size:15px;z-index:3000;max-width:92vw;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.3);pointer-events:none}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.tabs{position:absolute;z-index:550;left:50%;transform:translateX(-50%);top:10px;display:flex;background:#fff;border-radius:99px;box-shadow:0 1px 4px rgba(0,0,0,.3);overflow:hidden}
+.tabs button{border-radius:0;background:#fff;padding:7px 12px;font-size:13px}
+.tabs button.on{background:var(--navy);color:#fff}
+#sview{position:absolute;inset:0;z-index:540;display:none;background:#1f3157;color:#fff;border-radius:14px 0 0 14px;align-items:center;justify-content:center;text-align:center;padding:20px}
+#sview iframe{width:100%;height:100%;border:0;border-radius:inherit}
+@media(max-width:900px){#sview{border-radius:14px 14px 0 0}}
 </style></head>
 <body>
 <div class="top">
@@ -67,6 +76,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
     </div>
   </div>
 </div>
+<div id="toast"></div>
 <div class="lock" id="lock">🔒 Modo só de ver. Para mexer nos leads, abra o link do painel com a senha.</div>
 <div class="grid">
   <div class="sec"><h3>🆕 Leads novos <span class="n" id="n1">0</span></h3><div id="s1"><div class="empty">Carregando… (o servidor pode levar até 1 minuto para acordar)</div></div></div>
@@ -91,6 +101,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
 
 <div class="ov" id="ov"><div class="dlg">
   <div style="position:relative"><div id="map"></div>
+    <div id="sview"></div>
+    <div class="tabs"><button id="tAir" class="on">🛰 De cima</button><button id="tStreet">🚶 Da rua</button></div>
     <div id="nogeo" style="position:absolute;inset:0;z-index:600;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;background:#1f3157;color:#fff;font-size:18px;border-radius:14px 0 0 14px"></div>
     <div class="areatag" id="areatag"></div>
     <div class="mapbar">
@@ -119,9 +131,10 @@ const tick = () => ($("clock").textContent = new Date().toLocaleString("pt-BR", 
 tick(); setInterval(tick, 1000);
 
 const stPill = { pendente: '<span class="pill warn">aguardando</span>', ok: '<span class="pill ok">confirmou</span>', problema: '<span class="pill bad">problema</span>' };
-function personPills(j, role) { const p = j.people.filter((x) => x.role === role);
+function personPills(j, role) { if (!j.date) return '<span class="pill warn">esperando o dono escolher a data</span>';
+  const p = j.people.filter((x) => x.role === role);
   return p.length ? p.map((x) => `<span>${esc(String(x.name || "?").replace("Equipe — ", ""))} ${stPill[x.st] || ""}</span>`).join(" ") : '<span class="s">ninguém nessa função</span>'; }
-const fmtDate = (d) => new Date(d + "T12:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+const fmtDate = (d) => d ? new Date(d + "T12:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }) : "📅 sem data";
 
 function card(key, html, click) { const fl = !first && !seen.has(key) ? " flash" : ""; seen.add(key);
   return `<div class="it${click ? " click" : ""}${fl}" ${click ? `data-open="${esc(click)}"` : ""}>${html}</div>`; }
@@ -140,7 +153,7 @@ function render() {
   const env = Ls.filter((l) => l.status === "enviado").sort((a, b) => (b.daysSinceSent || 0) - (a.daysSinceSent || 0));
   $("n2").textContent = env.length;
   $("s2").innerHTML = env.map((l) => card("e" + l.id + (l.followups || []).length, `<div class="row"><b>${esc(l.name)}</b><b>${money(l.estimate.price)}</b></div>
-    <div class="s">${esc(l.label)} · ${l.estimate.area} sq ft</div>
+    <div class="s">${esc(l.label)} · ${l.estimate.area} ${esc(l.estimate.unitLabel || "sq ft")}</div>
     <div class="row" style="margin-top:4px">${l.daysSinceSent >= 3 ? `<span class="pill warn">sem resposta ${l.daysSinceSent} dias</span>` : `<span class="pill">enviado ${l.daysSinceSent ? l.daysSinceSent + " dia(s)" : "hoje"}</span>`}
     ${edit ? `<span><button class="mini" data-fu="${esc(l.id)}" title="Simula 3 dias sem resposta">⏩ +3 dias</button> <button class="mini primary" data-close="${esc(l.id)}">Fechou</button></span>` : ""}</div>
     ${(l.followups || []).length ? `<div class="s">🔁 ${(l.followups || []).length} follow-up(s) automático(s)</div>` : ""}`, l.id)).join("") || '<div class="empty">Nenhum orçamento esperando resposta.</div>';
@@ -151,13 +164,13 @@ function render() {
     <div class="ppl">${personPills(j, "compras")}</div>`)).join("") || '<div class="empty">Nada para comprar.</div>';
 
   $("n4").textContent = J.length;
-  $("s4").innerHTML = J.map((j) => card("m" + j.id + JSON.stringify(j.confirmations), `<div class="row"><b>${fmtDate(j.date)} · 6h30</b><span class="s">${j.estimate.concreteYd3} yd³</span></div>
+  $("s4").innerHTML = J.map((j) => card("m" + j.id + JSON.stringify(j.confirmations), `<div class="row"><b>${fmtDate(j.date)}${j.date ? " · 6h30" : ""}</b><span class="s">${j.estimate.concreteYd3 ? j.estimate.concreteYd3 + " yd³" : ""}</span></div>
     <div class="s">${esc(j.address)}</div><div class="ppl">${personPills(j, "motorista")}</div>`)).join("") || '<div class="empty">Nenhuma entrega marcada.</div>';
 
   $("n5").textContent = J.length;
   $("s5").innerHTML = J.map((j) => { const eq = j.people.filter((x) => x.role === "equipe"), ok = eq.filter((x) => x.st === "ok").length;
     return card("q" + j.id + JSON.stringify(j.confirmations), `<div class="row"><b>${fmtDate(j.date)} · ${esc(j.name)}</b><span class="pill ${ok === eq.length && eq.length ? "ok" : "warn"}">${ok} de ${eq.length}</span></div>
-    <div class="s">${esc(j.estimate.label)} · ${j.estimate.area} sq ft</div><div class="ppl">${personPills(j, "equipe")}</div>`); }).join("") || '<div class="empty">Nenhuma obra marcada.</div>';
+    <div class="s">${esc(j.estimate.label)} · ${j.estimate.area} ${esc(j.estimate.unitLabel || "sq ft")}</div><div class="ppl">${personPills(j, "equipe")}</div>`); }).join("") || '<div class="empty">Nenhuma obra marcada.</div>';
 
   const w = S.week;
   $("s6").innerHTML = `<div class="stat"><div><span class="s">Fechado</span><b>${money(w.sold)}</b></div><div><span class="s">Lucro previsto</span><b>${money(w.profit)}</b></div>
@@ -222,7 +235,7 @@ $("nl_go").onclick = async () => {
 
 // ---------- Detalhe: satélite + orçamento ----------
 let map, polyLayer, vx = [], extra = [], drawing = false, drawPts = [], centeredFor = null, mapReady = false;
-let lastPts = null, lastEdit = false;
+let lastPts = null, lastEdit = false, gkey = "", view = "air";
 let pin = null, layers = null, maxZ = 19, editPts = null, drawnKey = "", busy = false, selIdx = -1;
 const lead = () => S && S.leads.find((l) => l.id === openId);
 
@@ -235,6 +248,7 @@ async function makeMap() {
   layers = { "Esri": esri };
   if (canEdit()) try { // imagem do Google (mais nítida), se a chave estiver configurada no servidor
     const g = await api("/api/gtiles");
+    if (g && g.key) gkey = g.key;   // a mesma chave mostra a vista da rua aqui dentro
     if (g && g.session) {
       const gl = L.tileLayer(`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(g.session)}&key=${encodeURIComponent(g.key)}`,
         { maxZoom: 21, maxNativeZoom: 20, attribution: "Imagery © Google" });
@@ -256,8 +270,27 @@ async function makeMap() {
     select(-1);
   });
 }
+function streetHTML(l) {
+  if (!l.geo) return "<div>📍 Sem endereço localizado para ver a rua.</div>";
+  const out = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${l.geo.lat},${l.geo.lng}`;
+  if (gkey) return `<iframe title="Vista da rua" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"
+    src="https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(gkey)}&location=${l.geo.lat},${l.geo.lng}&fov=80"></iframe>`;
+  return `<div>🚶 Para ver a frente da casa aqui dentro do app, falta ligar a chave do Google.<br>
+    <a class="btn" style="margin-top:12px;background:#fff" href="${out}" target="_blank" rel="noopener">Abrir a vista da rua no Google</a></div>`;
+}
+function setView(v) {
+  view = v; const l = lead();
+  $("tAir").classList.toggle("on", v === "air"); $("tStreet").classList.toggle("on", v === "street");
+  $("sview").style.display = v === "street" ? "flex" : "none";
+  $("sview").style.padding = v === "street" && gkey && l && l.geo ? "0" : "20px";
+  if (v === "street" && l) $("sview").innerHTML = streetHTML(l);
+  document.querySelector(".mapbar").style.display = v === "street" ? "none" : "";
+  $("areatag").style.display = v === "street" ? "none" : "";
+}
+$("tAir").onclick = () => setView("air");
+$("tStreet").onclick = () => setView("street");
 async function openLead(id) {
-  openId = id; centeredFor = null; mapReady = false; drawnKey = ""; editPts = null; select(-1); $("ov").classList.add("on");
+  openId = id; setView("air"); centeredFor = null; mapReady = false; drawnKey = ""; editPts = null; select(-1); $("ov").classList.add("on");
   if (!map) await makeMap();
   clearPoly(); if (pin) { map.removeLayer(pin); pin = null; }
   setTimeout(() => { map.invalidateSize(); mapReady = true; side(); }, 80);
@@ -276,7 +309,7 @@ function clearPoly() { if (!map) return; if (polyLayer) map.removeLayer(polyLaye
 function setTag(pts) {
   const l = lead();
   if (drawing && pts.length < 3) { $("areatag").textContent = "Toque nos cantos do driveway"; return; }
-  if (!drawing && l && l.manualArea) { $("areatag").textContent = `Área digitada: ${l.estimate.area} sq ft (o desenho tem ≈ ${Math.round(area(pts))})`; return; }
+  if (!drawing && l && (l.manualArea || (l.estimate.kind && l.estimate.kind !== "slab"))) { $("areatag").textContent = `Usando o valor digitado: ${l.estimate.area} ${l.estimate.unitLabel} (o desenho tem ≈ ${Math.round(area(pts))} sq ft de piso)`; return; }
   $("areatag").textContent = "≈ " + Math.round(area(pts)) + " sq ft";
 }
 function select(i) {
@@ -361,31 +394,42 @@ function side() {
     if (editPts && !drawing) setTag(editPts);
   }
   $("redraw").style.display = edit && !drawing ? "" : "none";
-  $("sv").style.display = l.geo ? "" : "none";
+  $("sv").style.display = l.geo && !gkey ? "" : "none";
   if (l.geo) $("sv").href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${l.geo.lat},${l.geo.lng}`;
   $("nogeo").style.display = l.geo ? "none" : "flex";
   if (!l.geo) $("nogeo").innerHTML = l.status === "novo"
     ? "<div>📍 Procurando a casa no mapa…</div>"
     : `<div>📍 Não achei este endereço até o número da casa.<br><span style="font-size:14px;opacity:.8">${esc(l.address)}</span><br><span style="font-size:14px;opacity:.8">Peça o endereço completo ao cliente, ou digite a área ao lado.</span></div>`;
   const ae = document.activeElement;
-  if (ae && (ae.id === "sq" || ae.id === "svc")) return; // não atrapalha quem está digitando ou escolhendo
-  const e = l.estimate;
+  if (ae && (ae.id === "sq" || ae.id === "svc" || ae.id === "jd")) return; // não atrapalha quem está digitando ou escolhendo
+  const e = l.estimate, u = e.unitLabel || "sq ft", job = S.jobs.find((j) => j.leadId === l.id);
   const opts = Object.entries(S.services).map(([k, v]) => `<option value="${esc(k)}" ${k === l.service ? "selected" : ""}>${esc(v)}</option>`).join("");
   const st = { novo: "medindo…", orcado: "pronto para aprovar", enviado: "enviado ao cliente", fechado: "fechado ✅", perdido: "perdido" }[l.status];
+  const qtyLabel = e.kind === "pit" ? "Quantidade (unidades)" : e.kind === "wall" ? "Área da face da parede (sq ft) — comprimento × altura" : "Área (sq ft)";
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   $("side").innerHTML = `<div class="row"><h2>${esc(l.name)}</h2><button class="mini ghost" id="x">✕</button></div>
     <div class="s">${esc(l.address)}</div>
     <div class="s">${l.phone ? esc(l.phone) + " · " : ""}${ago(l.createdAt)} · ${esc(st)}</div>
     ${l.notes ? `<div class="s" style="margin-top:6px">“${esc(l.notes)}”</div>` : ""}
+    ${l.status === "enviado" ? `<div class="note-box">📤 Enviado ${l.daysSinceSent ? "há " + l.daysSinceSent + " dia(s)" : "hoje"}${(l.followups || []).length ? ` · 🔁 ${(l.followups || []).length} follow-up(s) automático(s) já enviados` : " · ainda sem follow-up"}</div>` : ""}
+    ${job ? `<div class="note-box">${job.date ? `📅 Obra marcada: <b>${fmtDate(job.date)}</b>` : "📅 <b>Obra sem data.</b> Escolha o dia: só depois disso o time e o cliente são avisados."}
+      ${edit && job.status !== "concluída" ? `<div class="row" style="margin-top:8px"><input id="jd" type="date" min="${tomorrow}" value="${job.date || ""}" style="flex:1"><button class="primary" id="jgo">${job.date ? "Mudar data" : "Marcar e avisar o time"}</button></div>` : ""}</div>` : ""}
     <label for="svc">Serviço</label><select id="svc" ${edit ? "" : "disabled"}>${opts}</select>
-    <label for="sq">Área (sq ft)</label><input id="sq" type="number" min="1" inputmode="numeric" value="${e.area}" ${edit ? "" : "disabled"}>
-    <div style="margin:12px 0 4px" class="mut">Preço para o cliente</div><div class="big">${money(e.price)}</div>
+    <label for="sq">${qtyLabel}</label><input id="sq" type="number" min="1" inputmode="numeric" value="${e.area}" ${edit ? "" : "disabled"}>
+    ${e.kind !== "slab" ? `<div class="s">O desenho no satélite não mede ${e.kind === "pit" ? "fire pit" : "a face da parede"}: digite o valor acima.</div>` : ""}
+    <div style="margin:12px 0 4px" class="mut">Preço para o cliente (preço de mercado)</div><div class="big">${money(e.price)}</div>
     <table>
-      <tr><td>${e.area} sq ft × ${moneyU(e.unitPrice)}/sq ft</td><td>${money(e.price)}</td></tr>
-      ${e.cost === undefined ? "" : `<tr><td>Custo previsto (${money2(e.unitCost)}/sq ft)</td><td>${money(e.cost)}</td></tr>
+      <tr><td>${e.area} ${esc(u)} × ${moneyU(e.unitPrice)}</td><td>${money(e.price)}</td></tr>
+      ${e.cost === undefined ? "" : `<tr><td>Material</td><td>${money(e.matCost)}</td></tr>
+      <tr><td>Mão de obra</td><td>${money(e.laborCost)}</td></tr>
+      <tr><td>Custo total (${money2(e.unitCost)} por ${esc(u)})</td><td>${money(e.cost)}</td></tr>
       <tr><td><b>Lucro previsto (${Math.round(e.margin * 100)}% sobre o custo)</b></td><td><b>${money(e.profit)}</b></td></tr>`}
-      <tr><td>Concreto (com 5% de perda)</td><td>${e.concreteYd3} yd³</td></tr>
+      ${e.concreteYd3 ? `<tr><td>Concreto (com 5% de perda)</td><td>${e.concreteYd3} yd³</td></tr>` : ""}
     </table>
-    <div class="s" style="margin-top:6px">Material: ${e.materials.slice(4).map((m) => `${esc(m.item)} ${m.qty} ${esc(m.unit)}`).join(" · ")}</div>
+    <details style="margin-top:8px"><summary class="s" style="cursor:pointer">📦 Lista de material (${e.materials.filter((m) => !m.mix).length} itens)</summary>
+      <table style="margin-top:4px">${e.materials.filter((m) => !m.mix).map((m) => `<tr><td>${esc(m.item)}</td><td>${m.qty} ${esc(m.unit)}</td></tr>`).join("")}</table>
+      ${e.materials.some((m) => m.mix) ? `<div class="s" style="margin-top:4px">Se misturar na obra: ${e.materials.filter((m) => m.mix).map((m) => `${esc(m.item.toLowerCase())} ${m.qty} ${esc(m.unit)}`).join(", ")}</div>` : ""}
+    </details>
     <div class="acts">
       ${edit && l.status === "orcado" ? `<button class="primary" id="send">Aprovar e enviar ao cliente</button>` : ""}
       ${l.status === "novo" ? `<span class="pill warn">Procurando a casa… o botão de enviar aparece em seguida</span>` : ""}
@@ -393,15 +437,30 @@ function side() {
       ${edit && l.status !== "fechado" && l.status !== "perdido" ? `<button class="ghost" id="lost">Perdido</button>` : ""}
       <a class="btn ghost" href="orcamento.html?id=${encodeURIComponent(l.id)}" target="_blank">Ver orçamento</a>
     </div>
-    <div class="s" style="margin-top:10px">Preços de exemplo da planilha Beta — trocar pelos custos reais da empresa.</div>`;
+    ${e.src ? `<div class="s" style="margin-top:10px">Preço de mercado: ${esc(e.src)}. Material e mão de obra: preços da Geórgia de 2026 + estimativas. Troque pelos números reais da empresa quando tiver.</div>` : ""}`;
   const act = (path, data) => api(`/api/leads/${l.id}/${path}`, data).catch(fail);
   $("x").onclick = closeLead;
   $("svc").onchange = () => { act("service", { service: $("svc").value }); $("svc").blur(); };
   $("sq").onchange = () => { if (+$("sq").value > 0) act("area", { sqft: +$("sq").value }); $("sq").blur(); };
-  if ($("send")) $("send").onclick = () => act("send", {});
-  if ($("close")) $("close").onclick = () => act("close", {});
-  if ($("fu2")) $("fu2").onclick = () => act("followup", {});
+  if ($("send")) $("send").onclick = () => act("send", {}).then(() => toast("📤 Orçamento enviado ao WhatsApp do cliente"));
+  if ($("close")) $("close").onclick = () => act("close", {}).then(() => toast("✅ Fechou! Agora escolha a data da obra"));
+  if ($("fu2")) $("fu2").onclick = async () => {
+    $("fu2").disabled = true;
+    await act("followup", {});
+    toast(`⏩ Passaram 3 dias sem resposta: o follow-up automático foi para o WhatsApp de ${l.name.split(" ")[0]}`);
+  };
   if ($("lost")) $("lost").onclick = () => act("lost", {});
+  if ($("jgo")) $("jgo").onclick = async () => {
+    const d = $("jd").value;
+    if (!d) { $("jd").focus(); toast("Escolha o dia da obra primeiro"); return; }
+    $("jgo").disabled = true; $("jd").blur();
+    try { await api(`/api/jobs/${job.id}/schedule`, { date: d }); toast(`📅 Obra marcada para ${fmtDate(d)}. Cliente, compras, motorista e equipe avisados.`); }
+    catch (err) { fail(err); $("jgo").disabled = false; }
+  };
+}
+function toast(t) {
+  const el = $("toast"); el.textContent = t; el.classList.add("on");
+  clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove("on"), 4500);
 }
 </script>
 </body></html>

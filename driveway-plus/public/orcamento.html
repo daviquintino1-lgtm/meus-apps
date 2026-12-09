@@ -22,15 +22,19 @@ td{padding:9px 0;border-bottom:1px solid #f0eee9}td.r,th.r{text-align:right}
   try { l = await api("/api/estimate/" + encodeURIComponent(id || "")); } catch (e) {}
   if (!l) { d.innerHTML = "<p>Estimate not found.</p>"; return; }
   const e = l.estimate, dt = new Date(l.sentAt || l.createdAt);
+  const unit = { "sq ft de face": "sq ft (wall face)", "un": "unit" }[e.unitLabel] || "sq ft";
+  const desc = e.kind === "wall" ? "Segmental retaining blocks and caps, compacted base, drainage gravel, perforated drain pipe and filter fabric"
+    : e.kind === "pit" ? "Concrete block fire pit with steel insert, heat-resistant adhesive and gravel base"
+    : `${e.thickness}" thick on a compacted gravel base, wire mesh and fiber reinforcement, forms, expansion joints, finishing, curing and cleanup`;
   const valid = new Date(dt.getTime() + 30 * 86400000);
   d.innerHTML = `<div class="hd"><div class="brand"><div class="logo">D+</div><div>Driveway Plus<br><small class="mut" style="font-weight:400">Concrete driveways · patios · walkways<br>Metro Atlanta, GA</small></div></div>
     <div style="text-align:right"><b>ESTIMATE</b><br><span class="mut">#${esc(l.id.toUpperCase())}</span><br><span class="mut">${dt.toLocaleDateString("en-US")}</span></div></div>
     <p style="margin-top:16px"><b>Prepared for:</b> ${esc(l.name)}<br><span class="mut">${esc(l.address)}</span></p>
-    <table><tr><th>Description</th><th class="r">Area</th><th class="r">Price / sq ft</th><th class="r">Total</th></tr>
-    <tr><td>${esc(e.label)}<br><span class="mut" style="font-size:13px">${e.thickness}" thick, reinforced with rebar and fiber mesh, forms, expansion joints, finishing and cleanup</span></td>
-    <td class="r">${e.area} sq ft</td><td class="r">${moneyU(e.unitPrice)}</td><td class="r">${money(e.price)}</td></tr></table>
+    <table><tr><th>Description</th><th class="r">Qty</th><th class="r">Price / ${unit}</th><th class="r">Total</th></tr>
+    <tr><td>${esc(e.label)}<br><span class="mut" style="font-size:13px">${desc}</span></td>
+    <td class="r">${e.area} ${unit}</td><td class="r">${moneyU(e.unitPrice)}</td><td class="r">${money(e.price)}</td></tr></table>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px"><span class="mut">Total</span><span class="tot">${money(e.price)}</span></div>
-    <p class="mut" style="font-size:13px;margin-top:18px">Area measured from satellite imagery; final measurement confirmed on site before work begins. Estimate valid until ${valid.toLocaleDateString("en-US")}.</p>
+    <p class="mut" style="font-size:13px;margin-top:18px">${e.kind === "slab" ? "Area measured from satellite imagery; final" : "Final"} measurement confirmed on site before work begins. Estimate valid until ${valid.toLocaleDateString("en-US")}.</p>
     <p class="mut" style="font-size:12px">Demonstration estimate with sample prices.</p>`;
 })();
 </script>
