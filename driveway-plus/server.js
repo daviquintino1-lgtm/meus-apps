@@ -399,7 +399,35 @@ function view(admin) {
 // ---------- Tempo real (SSE) ----------
 const clients = new Set();
 let pending = false;
-function push() { if (pending) return; pending = true; setTimeout(() => { pending = false; for (const c of clients) c.write("data: update\n\n"); }, 80); }
+function push() { saveSoon(); if (pending) return; pending = true; setTimeout(() => { pending = false; for (const c of clients) c.write("data: update\n\n"); }, 80); }
+
+// ---------- Guardar os dados (Supabase), para não sumir quando o servidor reinicia ----------
+const DB = process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY && process.env.DP_DB_SECRET
+  ? { url: process.env.SUPABASE_URL.replace(/\/$/, ""), key: process.env.SUPABASE_ANON_KEY, secret: process.env.DP_DB_SECRET } : null;
+async function dbCall(fn, args) {
+  const r = await fetch(`${DB.url}/rest/v1/rpc/${fn}`, { method: "POST", signal: AbortSignal.timeout(10000),
+    headers: { apikey: DB.key, Authorization: "Bearer " + DB.key, "Content-Type": "application/json" }, body: JSON.stringify({ p_secret: DB.secret, ...args }) });
+  if (!r.ok) throw new Error(fn + " " + r.status + " " + (await r.text()).slice(0, 200));
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+let saveTimer = null, saving = false, again = false;
+function saveSoon() {
+  if (!DB || saveTimer) return;
+  saveTimer = setTimeout(async () => {
+    saveTimer = null;
+    if (saving) { again = true; return; }
+    saving = true;
+    try { await dbCall("driveway_save", { p_data: S }); } catch (e) { console.error("não salvou:", e.message); }
+    saving = false; if (again) { again = false; saveSoon(); }
+  }, 1500);
+}
+async function loadSaved() {
+  if (!DB) return;
+  try {
+    const d = await dbCall("driveway_load", {});
+    if (d && Array.isArray(d.leads) && Array.isArray(d.team)) { S = { messages: [], jobs: [], ...d }; console.log("dados recuperados:", S.leads.length, "leads"); }
+  } catch (e) { console.error("não carregou os dados salvos:", e.message); }
+}
 setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 25000).unref();
 
 // ---------- Limite simples por IP para quem cria coisas ----------
@@ -544,5 +572,5 @@ const server = http.createServer(async (req, res) => {
     });
   } catch (e) { console.error(e); if (!res.headersSent) json(res, 500, { error: "erro" }); else res.end(); }
 });
-if (require.main === module) server.listen(PORT, () => console.log("Driveway Plus demo na porta " + PORT));
+if (require.main === module) loadSaved().finally(() => server.listen(PORT, () => console.log("Driveway Plus demo na porta " + PORT + (DB ? " (dados guardados no Supabase)" : ""))));
 module.exports = { estimate, polygonSqft, rectAround, cleanPolygon, server };
