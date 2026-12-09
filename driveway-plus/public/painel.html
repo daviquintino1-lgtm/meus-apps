@@ -107,7 +107,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
     <div class="areatag" id="areatag"></div>
     <div class="mapbar">
       <button id="redraw">✏️ Desenhar de novo</button>
-      <button id="finish" style="display:none">✔ Pronto</button>
+      <button id="finish" style="display:none;background:#f08a24;color:#fff;font-weight:700">✔ Pronto (salvar)</button>
       <button id="cancel" style="display:none">Cancelar</button>
       <button id="delv" class="danger" style="display:none">🗑 Apagar canto</button>
       <a class="btn" id="sv" target="_blank" rel="noopener">👀 Ver a frente da casa</a>
@@ -345,10 +345,13 @@ function drawPoly(pts, editable) {
   let minPx = 1e9; pts.forEach((p, i) => { for (let k = i + 1; k < pts.length; k++) minPx = Math.min(minPx, map.latLngToContainerPoint(p).distanceTo(map.latLngToContainerPoint(pts[k]))); });
   const hitCls = minPx < 46 ? "hit tiny" : "hit";   // cantos colados: área de toque menor para não cobrir o vizinho
   pts.forEach((p, i) => {
-    const m = L.marker(p, { draggable: editable, zIndexOffset: 1000, icon: icon(`<div class="${hitCls}"><div class="vx"></div></div>`) }).addTo(map); // canto sempre por cima
+    const m = L.marker(p, { draggable: editable || drawing, zIndexOffset: 1000, icon: icon(`<div class="${hitCls}"><div class="vx"></div></div>`) }).addTo(map); // canto sempre por cima
     m.on("dragstart", () => { busy = true; });
-    m.on("drag", () => { pts[i] = [m.getLatLng().lat, m.getLatLng().lng]; labels(); });
-    m.on("dragend", () => savePoly(pts));
+    m.on("drag", () => { pts[i] = [m.getLatLng().lat, m.getLatLng().lng]; if (drawing && drawPts[i]) drawPts[i] = pts[i]; labels(); });
+    m.on("dragend", () => { if (drawing) { busy = false; return; } savePoly(pts); }); // desenhando: só salva no ✔ Pronto
+    if (drawing) { // tocar no 1º canto fecha o desenho
+      m.on("click", (ev) => { L.DomEvent.stopPropagation(ev); if (i === 0 && drawPts.length >= 3) $("finish").click(); });
+    }
     if (editable) {
       m.on("click", (ev) => { L.DomEvent.stopPropagation(ev); select(selIdx === i ? -1 : i); }); // tocar = escolher o canto
       m.on("contextmenu", () => { select(i); });                                            // segurar também escolhe
@@ -375,7 +378,8 @@ async function savePoly(pts) {
 }
 function stopDraw() { drawing = false; $("redraw").style.display = ""; $("finish").style.display = "none"; $("cancel").style.display = "none"; if (map) map.getContainer().style.cursor = ""; }
 $("redraw").onclick = () => { const l = lead(); if (!l || !l.geo || !canEdit()) return; select(-1); drawing = true; drawPts = []; clearPoly(); setTag([]);
-  $("redraw").style.display = "none"; $("finish").style.display = ""; $("cancel").style.display = ""; map.getContainer().style.cursor = "crosshair"; };
+  $("redraw").style.display = "none"; $("finish").style.display = ""; $("cancel").style.display = ""; map.getContainer().style.cursor = "crosshair";
+  $("areatag").textContent = "Clique em cada canto · arraste para ajustar · ✔ Pronto para salvar"; };
 $("cancel").onclick = () => { stopDraw(); const l = lead(); drawnKey = ""; if (l && l.polygon) { drawnKey = JSON.stringify(l.polygon); drawPoly(l.polygon, canEdit()); } };
 $("finish").onclick = async () => { if (drawPts.length < 3) { $("areatag").textContent = "Marque pelo menos 3 cantos"; return; } const pts = drawPts.slice(); stopDraw(); drawPoly(pts, true); await savePoly(pts); };
 
