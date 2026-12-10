@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meu setor — Driveway Plus</title><link rel="stylesheet" href="app.css">
+<style>
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.task{margin-bottom:14px}.task h3{margin:0 0 2px;font-size:18px}
+.when{font-size:15px;font-weight:700;margin:6px 0}
+.mat{width:100%;border-collapse:collapse;margin:8px 0}.mat td{padding:6px 4px;border-bottom:1px solid var(--line);font-size:15px}.mat td:last-child{text-align:right;font-weight:700;white-space:nowrap}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.acts button{flex:1;min-height:48px;font-size:16px}
+.ok{background:#2e8b57;color:#fff}.no{background:#f3e3e3;color:#a33}
+.empty{text-align:center;color:#888;padding:30px 10px}
+.tabs{display:flex;gap:8px;margin:0 0 14px}.tabs a{flex:1;text-align:center}
+</style></head>
+<body>
+<div class="top"><div class="brand"><div class="logo">D+</div><div id="hd">Driveway Plus<br><small>carregando…</small></div></div></div>
+<div class="wrap">
+  <div class="tabs"><a class="btn primary" href="#" id="tTasks">📋 Minhas tarefas</a><a class="btn" href="#" id="tMsgs">💬 Mensagens</a></div>
+  <div id="list"></div>
+  <p class="mut" style="text-align:center;font-size:13px">Atualiza sozinho. Os avisos também chegam no seu WhatsApp, com o link para esta tela.</p>
+</div>
+<script src="common.js"></script>
+<script>
+const $ = (i) => document.getElementById(i);
+const q = new URLSearchParams(location.search);
+const quem = q.get("quem") || "", tk = q.get("t") || "";
+$("tMsgs").href = "celular.html?quem=" + encodeURIComponent(quem) + "&t=" + encodeURIComponent(tk);
+const ICON = { compras: "📦", motorista: "🚚", equipe: "👷", dono: "👑" };
+const fmt = (d) => d ? new Date(d + "T12:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }) : "sem data";
+const maps = (a) => "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(a);
+let role = "";
+async function load() {
+  let d;
+  try { d = await api("/api/minhas", { quem, t: tk }); }
+  catch (e) { $("list").innerHTML = `<div class="card empty">Não consegui abrir. ${e.status === 401 ? "Este link não vale mais (a demonstração pode ter sido reiniciada). Entre de novo pelo QR do time." : "Tente de novo em alguns segundos."}</div>`; return; }
+  role = d.role;
+  $("hd").innerHTML = `${ICON[d.role] || ""} ${esc(d.roleName)}<br><small>${esc(d.name)}</small>`;
+  const pend = d.tasks.filter((t) => !t.answered), done = d.tasks.filter((t) => t.answered);
+  const one = (t) => `<div class="card task">
+      <div class="row"><h3>${esc(t.client)}</h3>${t.answered ? `<span class="pill ${/✅/.test(t.answered) ? "ok" : "bad"}">${esc(t.answered)}</span>` : `<span class="pill warn">pendente</span>`}</div>
+      <div class="when">📅 ${esc(fmt(t.date))}${role === "motorista" ? " · 6h30" : role === "equipe" ? " · 7h" : ""}</div>
+      <div class="s">📍 ${esc(t.address)} · <a href="${maps(t.address)}" target="_blank">abrir no mapa</a></div>
+      ${t.materials ? `<table class="mat">${t.materials.map((m) => `<tr><td>${esc(m.item)}</td><td>${esc(m.qty)} ${esc(m.unit)}</td></tr>`).join("")}</table>`
+        : `<div class="s" style="white-space:pre-line;margin-top:8px">${esc(t.text.split("\n").slice(1).join("\n"))}</div>`}
+      ${t.answered ? "" : `<div class="acts">${t.buttons.map((b) => `<button class="${/✅/.test(b) ? "ok" : "no"}" data-m="${esc(t.msgId)}" data-a="${esc(b)}">${esc(b)}</button>`).join("")}</div>`}
+    </div>`;
+  $("list").innerHTML = (pend.length ? pend.map(one).join("") : `<div class="card empty">✅ Nada pendente agora.<br>Quando uma obra for marcada, ela aparece aqui.</div>`)
+    + (done.length ? `<h3 class="mut" style="margin:18px 0 8px">Já respondidas</h3>` + done.map(one).join("") : "");
+}
+$("list").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-m]"); if (!b) return;
+  b.disabled = true;
+  try { await api(`/api/messages/${b.dataset.m}/answer`, { answer: b.dataset.a, t: tk }); load(); } catch (e) { b.disabled = false; }
+});
+$("tTasks").onclick = (e) => { e.preventDefault(); load(); };
+load(); live(load);
+</script>
+</body></html>

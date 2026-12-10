@@ -224,7 +224,12 @@ function msg(to, text, extra = {}) {
   S.messages.push(m);
   if (S.messages.length > LIMITS.messages) S.messages.splice(0, S.messages.length - LIMITS.messages);
   if (extra.mine) return m;
-  if (to.startsWith("membro:")) { const mem = S.team.find((x) => "membro:" + x.id === to); if (mem) sendWhatsApp(mem.phone, text); }
+  if (to.startsWith("membro:")) {
+    const mem = S.team.find((x) => "membro:" + x.id === to);
+    const base = (S.base || process.env.BASE_URL || "").replace(/\/$/, "");
+    const link = mem && mem.role !== "dono" && base ? `\n\n👉 Abrir no app: ${base}/setor.html?quem=membro:${mem.id}&t=${mem.tok}` : "";
+    if (mem) sendWhatsApp(mem.phone, text + (extra.jobId || extra.welcome ? link : ""));
+  }
   if (to.startsWith("cliente:")) { const l = S.leads.find((x) => "cliente:" + x.id === to); if (l) sendWhatsApp(l.phone, text); }
   return m;
 }
@@ -341,16 +346,24 @@ function scheduleJob(job, d) {
   const e = l.estimate;
   msg("cliente:" + l.id, `${first ? "📅" : "📅 Date changed:"} ${l.name.split(" ")[0]}, your installation is scheduled for ${new Date(d + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}. Our crew will arrive around 7 AM. 🚧`);
   toOwner(`📅 Obra de ${l.name} marcada para ${dia}. Avisei compras, motorista e equipe.`);
-  for (const m of S.team) {
-    let text = null;
-    if (m.role === "compras") text = `📦 Obra fechada: ${l.name} (${l.address}), ${dia}.\nSeparar material:\n` +
-      e.materials.filter((x) => x.qty > 0 && !x.mix).map((x) => `• ${x.item}: ${x.qty} ${x.unit}`).join("\n") +
-      (e.materials.some((x) => x.mix) ? `\n(Se for misturar na obra: ` + e.materials.filter((x) => x.mix).map((x) => `${x.item.toLowerCase()} ${x.qty} ${x.unit}`).join(", ") + ")" : "");
-    if (m.role === "motorista") text = `🚚 Entrega ${dia}, 6h30\nEndereço: ${l.address}\nCarga: ` + (e.concreteYd3 ? `${e.concreteYd3} yd³ de concreto + brita, tela e forma.` : e.materials.slice(0, 3).map((x) => `${x.qty} ${x.unit} de ${x.item.toLowerCase()}`).join(", ") + ".");
-    if (m.role === "equipe") text = `👷 Obra ${dia}, 7h\n${e.label} — ${e.area} ${e.unitLabel}\nEndereço: ${l.address}`;
-    if (text) { job.confirmations[m.id] = "pendente"; msg("membro:" + m.id, text, { jobId: job.id, buttons: m.role === "compras" ? ["Comprado ✅", "Falta material"] : ["Confirmo ✅", "Não posso"] }); }
-  }
+  for (const m of S.team) notifyMember(m, job, l);
   return true;
+}
+// Aviso de uma obra para uma pessoa do time (usado ao marcar a data e quando alguém entra depois)
+function notifyMember(m, job, l) {
+  l = l || S.leads.find((x) => x.id === job.leadId); if (!l || !job.date) return;
+  const dia = new Date(job.date + "T12:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
+  const e = l.estimate;
+  let text = null;
+  if (m.role === "compras") text = `📦 Obra fechada: ${l.name} (${l.address}), ${dia}.\nSeparar material:\n` +
+    e.materials.filter((x) => x.qty > 0 && !x.mix).map((x) => `• ${x.item}: ${x.qty} ${x.unit}`).join("\n") +
+    (e.materials.some((x) => x.mix) ? `\n(Se for misturar na obra: ` + e.materials.filter((x) => x.mix).map((x) => `${x.item.toLowerCase()} ${x.qty} ${x.unit}`).join(", ") + ")" : "");
+  if (m.role === "motorista") text = `🚚 Entrega ${dia}, 6h30\nEndereço: ${l.address}\nCarga: ` + (e.concreteYd3 ? `${e.concreteYd3} yd³ de concreto + brita, tela e forma.` : e.materials.slice(0, 3).map((x) => `${x.qty} ${x.unit} de ${x.item.toLowerCase()}`).join(", ") + ".");
+  if (m.role === "equipe") text = `👷 Obra ${dia}, 7h\n${e.label} — ${e.area} ${e.unitLabel}\nEndereço: ${l.address}`;
+  if (!text) return;
+  job.confirmations = job.confirmations || {};
+  job.confirmations[m.id] = "pendente";
+  msg("membro:" + m.id, text, { jobId: job.id, buttons: m.role === "compras" ? ["Comprado ✅", "Falta material"] : ["Confirmo ✅", "Não posso"] });
 }
 
 
@@ -617,8 +630,10 @@ const server = http.createServer(async (req, res) => {
         if (role === "dono" && !admin) return json(res, 401, { error: "senha" });
         const mem = { id: id(), tok: tok(), name: String(b.name || "").trim().slice(0, 60) || "Sem nome", phone: String(b.phone || "").trim().slice(0, 30), role, joinedAt: now() };
         S.team.push(mem);
-        msg("membro:" + mem.id, `Bem-vindo ao time Driveway Plus, ${mem.name.split(" ")[0]}! 🎉\nVocê entrou como ${ROLES[role]}. A partir de agora você recebe aqui tudo o que é do seu setor.`);
+        msg("membro:" + mem.id, `Bem-vindo ao time Driveway Plus, ${mem.name.split(" ")[0]}! 🎉\nVocê entrou como ${ROLES[role]}. A partir de agora você recebe aqui tudo o que é do seu setor.`, { welcome: true });
         toOwner(`👤 ${mem.name} entrou no time como ${ROLES[role]}.`);
+        const today = new Date().toISOString().slice(0, 10);
+        S.jobs.filter((j) => j.date && j.date >= today && j.status !== "concluída").forEach((j) => notifyMember(mem, j));
         push(); return json(res, 200, { id: mem.id, t: mem.tok });
       }
       if ((m = p.match(/^\/api\/leads\/(\w+)\/(\w+)$/))) {
@@ -657,7 +672,24 @@ const server = http.createServer(async (req, res) => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || "") || isNaN(new Date(b.date + "T12:00"))) return json(res, 400, { error: "data" });
         scheduleJob(job, b.date); push(); return json(res, 200, { ok: true });
       }
-      if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); seed(); push(); return json(res, 200, { ok: true }); }
+      if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); const tested = S.ownerTested; seed(); S.ownerTested = tested; ensureOwnerPhone(); push(); return json(res, 200, { ok: true }); }
+      if (p === "/api/minhas") {   // app do setor: as tarefas de uma pessoa do time
+        const to = String(b.quem || "");
+        if (!to.startsWith("membro:") || !canSee(to, b.t, admin)) return json(res, 401, { error: "senha" });
+        const mem = S.team.find((x) => "membro:" + x.id === to);
+        const tasks = [];
+        const seen = new Set();
+        for (const mm of S.messages.slice().reverse()) {
+          if (mm.to !== to || !mm.jobId || !mm.buttons || seen.has(mm.jobId)) continue;
+          seen.add(mm.jobId);
+          const job = S.jobs.find((j) => j.id === mm.jobId); if (!job) continue;
+          const l = S.leads.find((x) => x.id === job.leadId);
+          tasks.push({ msgId: mm.id, jobId: job.id, date: job.date, client: l ? l.name : "", address: l ? l.address : "", text: mm.text, buttons: mm.buttons, answered: mm.answered || null,
+            materials: mem.role === "compras" && l ? l.estimate.materials.filter((x) => x.qty > 0 && !x.mix).map((x) => ({ item: x.item, qty: x.qty, unit: x.unit })) : undefined });
+        }
+        tasks.sort((x, y) => String(x.date).localeCompare(String(y.date)));
+        return json(res, 200, { name: mem.name, role: mem.role, roleName: ROLES[mem.role], tasks });
+      }
       return json(res, 404, { error: "rota" });
     }
     // estáticos
