@@ -157,9 +157,12 @@ async function geocode(address) {
     if (process.env.FAKE_GEO_DELAY) await new Promise((r) => setTimeout(r, +process.env.FAKE_GEO_DELAY));
     const [lat, lng] = process.env.FAKE_GEO.split(",").map(Number); return { lat, lng, display: address }; }
   if (!address) return null;
+  // a empresa atende a Geórgia: sem cidade/estado, "221 Amicalola Way" caía em outra cidade com a mesma rua
+  if (!/\b(GA|Georgia)\b/i.test(address)) address = address.replace(/[\s,]+$/, "") + ", GA";
+  const box = "&viewbox=-85.4,34.7,-83.4,33.0&bounded=1";   // região de Atlanta (uns 120 km em volta)
   const tries = [
     async () => { // OpenStreetMap: quando acha o número, costuma cair em cima da casa
-      const u = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=us&q=" + encodeURIComponent(address);
+      const u = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=us" + box + "&q=" + encodeURIComponent(address);
       const j = await (await fetch(u, { headers: { "User-Agent": "driveway-plus-demo/1.0" }, signal: AbortSignal.timeout(7000) })).json();
       return j[0] && j[0].address && j[0].address.house_number && { lat: +j[0].lat, lng: +j[0].lon, display: j[0].display_name };
     },
@@ -768,6 +771,11 @@ const server = http.createServer(async (req, res) => {
             if (SERVICES[l.service].kind !== "pit") l.areaSqft = 0;
             recalc(l); locateLead(S, l);
           }
+        }
+        else if (act === "geo") {   // o dono arrastou a casinha até a casa certa
+          const lat = +b.lat, lng = +b.lng;
+          if (!(lat > 30 && lat < 35.1 && lng > -86 && lng < -80.8)) return json(res, 400, { error: "fora da Geórgia" });
+          l.geo = { lat: +lat.toFixed(6), lng: +lng.toFixed(6), display: l.address + " (marcado à mão)" };
         }
         else if (act === "called") { l.callback = false; l.calledAt = now(); }
         push(); return json(res, 200, view(true).leads.find((x) => x.id === l.id));
