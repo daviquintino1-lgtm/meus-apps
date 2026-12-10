@@ -231,7 +231,8 @@ function msg(to, text, extra = {}) {
 function toOwner(text, extra) { S.team.filter((m) => m.role === "dono").forEach((m) => msg("membro:" + m.id, text, extra)); }
 
 function seed() {
-  S = { leads: [], team: [], messages: [], jobs: [], base: process.env.BASE_URL || "" };
+  const gen = S && S.gen;
+  S = { leads: [], team: [], messages: [], jobs: [], base: process.env.BASE_URL || "", gen };
   const t = now();
   [["Raimundo (demo)", "dono"], ["Maria", "compras"], ["Carlos", "motorista"], ["Equipe — Zé", "equipe"], ["Equipe — Léo", "equipe"]]
     .forEach(([name, role]) => S.team.push({ id: id(), tok: tok(), name, role, phone: "", joinedAt: t, demo: true }));
@@ -505,7 +506,8 @@ async function loadSaved() {
   try {
     const d = await dbCall("driveway_load", {});
     if (d && Array.isArray(d.leads) && Array.isArray(d.team)) { S = { messages: [], jobs: [], ...d }; console.log("dados recuperados:", S.leads.length, "leads"); }
-    else saveSoon(); // banco vazio: guarda o começo da demonstração
+    S.gen = ((d && d.gen) || 0) + 1;   // cada servidor novo é uma geração acima: o banco recusa o que vier de uma cópia antiga
+    saveSoon();
   } catch (e) { console.error("não carregou os dados salvos:", e.message); }
 }
 setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 25000).unref();
