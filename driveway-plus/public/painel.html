@@ -10,19 +10,21 @@ body{font-size:16px}
 @keyframes p{50%{opacity:.35}}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding:14px 20px}
 @media(max-width:900px){.grid{grid-template-columns:1fr}}
-.sec{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px;min-height:230px}
-.sec h3{margin:0 0 10px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
-.sec h3 .n{background:var(--navy);color:#fff;border-radius:99px;font-size:12px;padding:2px 9px}
-.it{border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin-bottom:8px;background:#fbfaf8}
-.it.click{cursor:pointer}.it.click:hover{border-color:var(--orange)}
+.sec{background:#fff;border-top:6px solid var(--ink);padding:12px 14px;min-height:230px}
+.sec h3{margin:0 0 8px;font-size:21px;display:flex;justify-content:space-between;align-items:baseline}
+.sec h3 .n{font-size:26px;font-weight:800;color:var(--ink);background:var(--orange);padding:0 8px;border-radius:2px;font-stretch:75%}
+.it{border-bottom:1px solid var(--line);border-left:4px solid var(--line);padding:9px 10px;background:#fff}
+.it.st-warn{border-left-color:#e3aa00}.it.st-ok{border-left-color:var(--ok)}.it.st-bad{border-left-color:var(--bad)}
+.it:has(.pill.warn){border-left-color:#e3aa00}.it:has(.pill.ok){border-left-color:var(--ok)}.it:has(.pill.bad){border-left-color:var(--bad)}
+.it.click{cursor:pointer}.it.click:hover{border-left-color:var(--orange);background:#fffbea}
 .it.flash{animation:f 2.4s}
-@keyframes f{0%{background:#ffe2c2;border-color:var(--orange)}100%{background:#fbfaf8}}
+@keyframes f{0%{background:#fdf0c7;border-left-color:var(--orange)}100%{background:#fff}}
 .it b{font-size:15px}.s{font-size:13px;color:var(--mut)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .mini{font-size:13px;padding:5px 10px;border-radius:7px}
 .ppl{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;font-size:13px}
 .stat{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.stat div{background:#f4f3ef;border-radius:9px;padding:10px}.stat b{display:block;font-size:22px}
+.stat div{border-left:4px solid var(--orange);padding:6px 10px}.stat b{display:block;font-size:30px;font-stretch:75%;font-weight:800}
 .qr{display:flex;gap:16px;align-items:center}
 .qr figure{margin:0;text-align:center;font-size:11px;color:#d7dbe6}
 .qr svg{background:#fff;border-radius:6px;display:block;width:74px;height:74px}
@@ -70,22 +72,22 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
   <div class="r">
     <div class="qr"><figure><div id="qr1"></div>Pedir orçamento</figure><figure><div id="qr2"></div>Entrar no time</figure></div>
     <button class="primary" id="newlead" style="font-size:15px">+ Novo lead</button>
-    <a class="btn" href="ligacao.html" target="_blank" style="font-size:15px">📞 Atendente IA</a>
+    <a class="btn" href="ligacao.html" target="_blank" style="font-size:15px">Testar atendente IA</a>
     <div style="display:flex;flex-direction:column;gap:6px">
-      <a class="btn mini" style="background:#2a3d66;color:#fff" href="celular.html" target="_blank">📱 Celulares</a>
-      <button class="mini" id="reset" style="background:#2a3d66;color:#fff">↺ Recomeçar demo</button>
+      <a class="btn mini" style="background:#33414f;color:#fff" href="celular.html" target="_blank">Celulares</a>
+      <button class="mini" id="reset" style="background:#33414f;color:#fff">Recomeçar demo</button>
     </div>
   </div>
 </div>
 <div id="toast"></div>
 <div class="lock" id="lock">🔒 Modo só de ver. Para mexer nos leads, abra o link do painel com a senha.</div>
 <div class="grid">
-  <div class="sec"><h3>🆕 Leads novos <span class="n" id="n1">0</span></h3><div id="s1"><div class="empty">Carregando… (o servidor pode levar até 1 minuto para acordar)</div></div></div>
-  <div class="sec"><h3>📄 Orçamentos enviados <span class="n" id="n2">0</span></h3><div id="s2"></div></div>
-  <div class="sec"><h3>📦 Compras <span class="n" id="n3">0</span></h3><div id="s3"></div></div>
-  <div class="sec"><h3>🚚 Motorista <span class="n" id="n4">0</span></h3><div id="s4"></div></div>
-  <div class="sec"><h3>👷 Equipe <span class="n" id="n5">0</span></h3><div id="s5"></div></div>
-  <div class="sec"><h3>📊 Semana</h3><div id="s6"></div></div>
+  <div class="sec"><h3>Leads novos <span class="n" id="n1">0</span></h3><div id="s1"><div class="empty">Carregando… (o servidor pode levar até 1 minuto para acordar)</div></div></div>
+  <div class="sec"><h3>Orçamentos enviados <span class="n" id="n2">0</span></h3><div id="s2"></div></div>
+  <div class="sec"><h3>Compras <span class="n" id="n3">0</span></h3><div id="s3"></div></div>
+  <div class="sec"><h3>Motorista <span class="n" id="n4">0</span></h3><div id="s4"></div></div>
+  <div class="sec"><h3>Equipe <span class="n" id="n5">0</span></h3><div id="s5"></div></div>
+  <div class="sec"><h3>Semana</h3><div id="s6"></div></div>
 </div>
 
 <div class="ov" id="ovnew"><div class="card" style="width:min(480px,100%);max-height:94vh;overflow:auto">
@@ -148,7 +150,7 @@ function render() {
   const Ls = S.leads, J = S.jobs.filter((j) => j.status !== "concluída" && j.estimate);
   const novos = Ls.filter((l) => l.status === "novo" || l.status === "orcado").sort((a, b) => b.createdAt - a.createdAt);
   $("n1").textContent = novos.length;
-  $("s1").innerHTML = novos.map((l) => card("l" + l.id + l.status, `<div class="row"><b>${esc(l.name)}</b><span class="pill ${l.callback || l.status === "novo" || !(l.estimate.area > 0) ? "warn" : "ok"}">${l.callback ? "📞 ligar de volta" : l.status === "novo" ? "procurando a casa…" : !(l.estimate.area > 0) ? "📏 falta medir" : "orçamento pronto"}</span></div>
+  $("s1").innerHTML = novos.map((l) => card("l" + l.id + l.status, `<div class="row"><b>${esc(l.name)}</b><span class="pill ${l.callback || l.status === "novo" || !(l.estimate.area > 0) ? "warn" : "ok"}">${l.callback ? "ligar de volta" : l.status === "novo" ? "procurando a casa…" : !(l.estimate.area > 0) ? "falta medir" : "orçamento pronto"}</span></div>
     <div class="s">${esc(l.label)} · ${esc(l.address)}</div><div class="row"><span class="s">${ago(l.createdAt)} · via ${esc(l.source)}</span><b>${l.estimate.price > 0 ? money(l.estimate.price) : "—"}</b></div>`, l.id)).join("") || '<div class="empty">Nenhum lead novo.</div>';
 
   const env = Ls.filter((l) => l.status === "enviado").sort((a, b) => (b.daysSinceSent || 0) - (a.daysSinceSent || 0));
@@ -156,8 +158,8 @@ function render() {
   $("s2").innerHTML = env.map((l) => card("e" + l.id + (l.followups || []).length, `<div class="row"><b>${esc(l.name)}</b><b>${money(l.estimate.price)}</b></div>
     <div class="s">${esc(l.label)} · ${l.estimate.area} ${esc(l.estimate.unitLabel || "sq ft")}</div>
     <div class="row" style="margin-top:4px">${l.daysSinceSent >= 3 ? `<span class="pill warn">sem resposta ${l.daysSinceSent} dias</span>` : `<span class="pill">enviado ${l.daysSinceSent ? l.daysSinceSent + " dia(s)" : "hoje"}</span>`}
-    ${edit ? `<span><button class="mini" data-fu="${esc(l.id)}" title="Simula 3 dias sem resposta">⏩ +3 dias</button> <button class="mini primary" data-close="${esc(l.id)}">Fechou</button></span>` : ""}</div>
-    ${(l.followups || []).length ? `<div class="s">🔁 ${(l.followups || []).length} follow-up(s) automático(s)</div>` : ""}`, l.id)).join("") || '<div class="empty">Nenhum orçamento esperando resposta.</div>';
+    ${edit ? `<span><button class="mini" data-fu="${esc(l.id)}" title="Simula 3 dias sem resposta">+3 dias</button> <button class="mini primary" data-close="${esc(l.id)}">Fechou</button></span>` : ""}</div>
+    ${(l.followups || []).length ? `<div class="s">${(l.followups || []).length} follow-up(s) automático(s)</div>` : ""}`, l.id)).join("") || '<div class="empty">Nenhum orçamento esperando resposta.</div>';
 
   $("n3").textContent = J.length;
   $("s3").innerHTML = J.map((j) => card("c" + j.id + JSON.stringify(j.confirmations), `<div class="row"><b>${esc(j.name)}</b><span class="s">${fmtDate(j.date)}</span></div>
@@ -431,7 +433,7 @@ function side() {
     </div>` : ""}
     ${l.notes ? `<div class="s" style="margin-top:6px">“${esc(l.notes)}”</div>` : ""}
     ${l.transcript && l.transcript.length ? `<details style="margin-top:6px"><summary class="s" style="cursor:pointer">🎧 Conversa com a atendente IA (${l.transcript.length} falas)</summary><div class="s" style="max-height:220px;overflow:auto">${l.transcript.map((t) => `<div><b>${t.who === "ia" ? "Sky" : "Cliente"}:</b> ${esc(t.text)}</div>`).join("")}</div></details>` : ""}
-    ${l.status === "enviado" ? `<div class="note-box">📤 Enviado ${l.daysSinceSent ? "há " + l.daysSinceSent + " dia(s)" : "hoje"}${(l.followups || []).length ? ` · 🔁 ${(l.followups || []).length} follow-up(s) automático(s) já enviados` : " · ainda sem follow-up"}</div>` : ""}
+    ${l.status === "enviado" ? `<div class="note-box">📤 Enviado ${l.daysSinceSent ? "há " + l.daysSinceSent + " dia(s)" : "hoje"}${(l.followups || []).length ? ` · ${(l.followups || []).length} follow-up(s) automático(s) já enviados` : " · ainda sem follow-up"}</div>` : ""}
     ${job ? `<div class="note-box">${job.date ? `📅 Obra marcada: <b>${fmtDate(job.date)}</b>` : "📅 <b>Obra sem data.</b> Escolha o dia: só depois disso o time e o cliente são avisados."}
       ${edit && job.status !== "concluída" ? `<div class="row" style="margin-top:8px"><input id="jd" type="date" min="${tomorrow}" value="${job.date || ""}" style="flex:1"><button class="primary" id="jgo">${job.date ? "Mudar data" : "Marcar e avisar o time"}</button></div>` : ""}</div>` : ""}
     ${l.callback && !l.address ? `<div style="display:none">` : ""}
@@ -459,7 +461,7 @@ function side() {
       ${edit && l.status === "orcado" ? ((!(e.area > 0) || (e.kind === "slab" && !l.measured)) ? `<button class="primary" disabled title="Meça a área primeiro">Aprovar e enviar (falta medir)</button>` : `<button class="primary" id="send">${l.sentAt ? "Reenviar ao cliente" : "Aprovar e enviar ao cliente"}</button>`) : ""}
       ${edit && l.status === "enviado" ? `<button id="resend">Reenviar com o preço novo</button>` : ""}
       ${l.status === "novo" ? `<span class="pill warn">Procurando a casa… o botão de enviar aparece em seguida</span>` : ""}
-      ${edit && l.status === "enviado" ? `<button class="primary" id="close">Cliente aceitou — fechou</button><button id="fu2">⏩ Simular 3 dias sem resposta</button>` : ""}
+      ${edit && l.status === "enviado" ? `<button class="primary" id="close">Cliente aceitou — fechou</button><button id="fu2">Simular 3 dias sem resposta</button>` : ""}
       ${edit && l.status !== "fechado" && l.status !== "perdido" ? `<button class="ghost" id="lost">Perdido</button>` : ""}
       <a class="btn ghost" href="orcamento.html?id=${encodeURIComponent(l.id)}" target="_blank">Ver orçamento</a>
     </div>
@@ -474,7 +476,7 @@ function side() {
   if ($("fu2")) $("fu2").onclick = async () => {
     $("fu2").disabled = true;
     await act("followup", {});
-    toast(`⏩ Passaram 3 dias sem resposta: o follow-up automático foi para o WhatsApp de ${l.name.split(" ")[0]}`);
+    toast(`Passaram 3 dias sem resposta: o follow-up automático foi para o WhatsApp de ${l.name.split(" ")[0]}`);
   };
   if ($("lost")) $("lost").onclick = () => act("lost", {});
   if ($("called")) $("called").onclick = () => act("called", {});
