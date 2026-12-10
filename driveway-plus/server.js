@@ -274,13 +274,17 @@ function newLead(b) {
   const l = { id: id(), tok: tok(), name: String(b.name || "").trim().slice(0, 80) || "Cliente", phone: String(b.phone || "").trim().slice(0, 30),
     email: String(b.email || "").trim().slice(0, 120), address: String(b.address || "").trim().slice(0, 200),
     service, notes: String(b.notes || "").trim().slice(0, 500),
-    source: b.source === "Telefone" ? "Telefone" : "Site", createdAt: now(), status: "novo", geo: null, polygon: null };
+    source: b.source === "Telefone" ? "Telefone" : b.source === "Ligação IA" ? "Ligação IA" : "Site", createdAt: now(), status: "novo", geo: null, polygon: null,
+    callback: !!b.callback, callReason: String(b.callReason || "").slice(0, 60), smsOk: b.smsOk === true ? now() : null };
   const hint = +b.sqft > 0 ? Math.min(Math.round(+b.sqft), 20000) : DEFAULT_SQFT[service];
   l.areaSqft = hint; l.estimate = estimate(service, hint);
   S.leads.push(l);
   const first = l.name.split(" ")[0];
-  msg("cliente:" + l.id, `Hi ${first}! ${l.source === "Telefone" ? "Thanks for calling Driveway Plus. 👋\nHere's a summary of your request" : "Thanks for contacting Driveway Plus. 👋\nWe got your request"} for a ${SERVICES[service].label.toLowerCase()} at ${l.address}.\nWe're already looking at your property on the satellite map and preparing your estimate. You'll get it here shortly.`);
-  toOwner(`🆕 Lead novo (${l.source === "Telefone" ? "por telefone" : "pelo site"}): ${l.name} — ${SERVICES[service].label} em ${l.address}. Já mandei a confirmação ao cliente e estou medindo pelo satélite.`);
+  const byPhone = l.source !== "Site";
+  if (!l.callback && (l.source !== "Ligação IA" || l.smsOk))   // pela IA, só manda texto se o cliente autorizou
+    msg("cliente:" + l.id, `Hi ${first}! ${byPhone ? "Thanks for calling Driveway Plus. 👋\nHere's a summary of your request" : "Thanks for contacting Driveway Plus. 👋\nWe got your request"} for a ${SERVICES[service].label.toLowerCase()} at ${l.address}.\nWe're already looking at your property on the satellite map and preparing your estimate. You'll get it here shortly.`);
+  if (l.callback) toOwner(`📞 LIGAR DE VOLTA${l.callReason ? " (" + l.callReason + ")" : ""}: ${l.name}${l.phone ? " — " + l.phone : ""}. A atendente de IA atendeu e prometeu retorno hoje ou no próximo dia útil.${l.notes ? "\n📝 " + l.notes : ""}`);
+  else toOwner(`🆕 Lead novo (${l.source === "Telefone" ? "por telefone" : l.source === "Ligação IA" ? "ligação atendida pela IA" : "pelo site"}): ${l.name} — ${SERVICES[service].label} em ${l.address}.${l.notes ? "\n📝 " + l.notes : ""}\n${l.source === "Ligação IA" && !l.smsOk ? "Cliente NÃO autorizou SMS: ligar com o orçamento." : "Já mandei a confirmação ao cliente e estou medindo pelo satélite."}`);
   push();
   locateLead(S, l, hint);                    // em segundo plano: a resposta ao cliente não espera o mapa
   return l;
@@ -503,6 +507,20 @@ const server = http.createServer(async (req, res) => {
       const b = await body(req);
       if (b === null) return json(res, 413, { error: "grande demais" });
       if (typeof b !== "object" || Array.isArray(b)) return json(res, 400, { error: "formato" });
+      if (p === "/api/call/geo") {           // atendente de IA: confere se o endereço existe no mapa
+        if (!admin && tooMany(req, "callgeo", 20)) return json(res, 429, { error: "devagar" });
+        const g = await geocode(String(b.address || "").slice(0, 200));
+        return json(res, 200, g ? { found: true, ga: /georgia|\bGA\b/i.test(g.display || ""), lat: g.lat, lng: g.lng } : { found: false });
+      }
+      if (p === "/api/call/finish") {        // atendente de IA: fim da ligação vira lead (ou pedido de retorno)
+        if (!admin && tooMany(req, "lead")) return json(res, 429, { error: "devagar" });
+        const parts = [b.condition && "Condição: " + b.condition, b.timeline && "Prazo: " + b.timeline,
+          b.smsOk === true ? "SMS autorizado na ligação em " + new Date().toLocaleString("en-US", { timeZone: "America/New_York" }) : b.smsOk === false ? "Não autorizou SMS" : "",
+          b.question && "Perguntou: " + b.question].filter(Boolean);
+        const l = newLead({ ...b, source: "Ligação IA", notes: parts.join(" · ").slice(0, 500), phone: String(b.phone || "(número da ligação)") });
+        if (Array.isArray(b.transcript)) l.transcript = b.transcript.slice(0, 60).map((t) => ({ who: t.who === "ia" ? "ia" : "cliente", text: String(t.text || "").slice(0, 300) }));
+        return json(res, 200, { id: l.id, t: l.tok });
+      }
       if (p === "/api/leads") {
         if (!admin && tooMany(req, "lead")) return json(res, 429, { error: "devagar" });
         if (b.source === "Telefone" && !admin) return json(res, 401, { error: "senha" });

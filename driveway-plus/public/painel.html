@@ -70,6 +70,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
   <div class="r">
     <div class="qr"><figure><div id="qr1"></div>Pedir orçamento</figure><figure><div id="qr2"></div>Entrar no time</figure></div>
     <button class="primary" id="newlead" style="font-size:15px">+ Novo lead</button>
+    <a class="btn" href="ligacao.html" target="_blank" style="font-size:15px">📞 Atendente IA</a>
     <div style="display:flex;flex-direction:column;gap:6px">
       <a class="btn mini" style="background:#2a3d66;color:#fff" href="celular.html" target="_blank">📱 Celulares</a>
       <button class="mini" id="reset" style="background:#2a3d66;color:#fff">↺ Recomeçar demo</button>
@@ -147,7 +148,7 @@ function render() {
   const Ls = S.leads, J = S.jobs.filter((j) => j.status !== "concluída" && j.estimate);
   const novos = Ls.filter((l) => l.status === "novo" || l.status === "orcado").sort((a, b) => b.createdAt - a.createdAt);
   $("n1").textContent = novos.length;
-  $("s1").innerHTML = novos.map((l) => card("l" + l.id + l.status, `<div class="row"><b>${esc(l.name)}</b><span class="pill ${l.status === "novo" ? "warn" : "ok"}">${l.status === "novo" ? "medindo…" : "orçamento pronto"}</span></div>
+  $("s1").innerHTML = novos.map((l) => card("l" + l.id + l.status, `<div class="row"><b>${esc(l.name)}</b><span class="pill ${l.callback ? "warn" : l.status === "novo" ? "warn" : "ok"}">${l.callback ? "📞 ligar de volta" : l.status === "novo" ? "medindo…" : "orçamento pronto"}</span></div>
     <div class="s">${esc(l.label)} · ${esc(l.address)}</div><div class="row"><span class="s">${ago(l.createdAt)} · via ${esc(l.source)}</span><b>${money(l.estimate.price)}</b></div>`, l.id)).join("") || '<div class="empty">Nenhum lead novo.</div>';
 
   const env = Ls.filter((l) => l.status === "enviado").sort((a, b) => (b.daysSinceSent || 0) - (a.daysSinceSent || 0));
@@ -414,7 +415,9 @@ function side() {
   $("side").innerHTML = `<div class="row"><h2>${esc(l.name)}</h2><button class="mini ghost" id="x">✕</button></div>
     <div class="s">${esc(l.address)}</div>
     <div class="s">${l.phone ? esc(l.phone) + " · " : ""}${ago(l.createdAt)} · ${esc(st)}</div>
+    ${l.callback ? `<div class="s" style="margin-top:6px;color:#c0392b;font-weight:700">📞 Ligar de volta${l.callReason ? " — " + esc(l.callReason) : ""}${l.phone ? " · " + esc(l.phone) : ""}</div>` : ""}
     ${l.notes ? `<div class="s" style="margin-top:6px">“${esc(l.notes)}”</div>` : ""}
+    ${l.transcript && l.transcript.length ? `<details style="margin-top:6px"><summary class="s" style="cursor:pointer">🎧 Conversa com a atendente IA (${l.transcript.length} falas)</summary><div class="s" style="max-height:220px;overflow:auto">${l.transcript.map((t) => `<div><b>${t.who === "ia" ? "Sky" : "Cliente"}:</b> ${esc(t.text)}</div>`).join("")}</div></details>` : ""}
     ${l.status === "enviado" ? `<div class="note-box">📤 Enviado ${l.daysSinceSent ? "há " + l.daysSinceSent + " dia(s)" : "hoje"}${(l.followups || []).length ? ` · 🔁 ${(l.followups || []).length} follow-up(s) automático(s) já enviados` : " · ainda sem follow-up"}</div>` : ""}
     ${job ? `<div class="note-box">${job.date ? `📅 Obra marcada: <b>${fmtDate(job.date)}</b>` : "📅 <b>Obra sem data.</b> Escolha o dia: só depois disso o time e o cliente são avisados."}
       ${edit && job.status !== "concluída" ? `<div class="row" style="margin-top:8px"><input id="jd" type="date" min="${tomorrow}" value="${job.date || ""}" style="flex:1"><button class="primary" id="jgo">${job.date ? "Mudar data" : "Marcar e avisar o time"}</button></div>` : ""}</div>` : ""}

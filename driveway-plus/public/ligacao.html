@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atendente IA — Driveway Plus</title><link rel="stylesheet" href="app.css">
+<style>
+.phone{max-width:420px;margin:0 auto;background:#0f1b33;color:#fff;border-radius:28px;padding:22px 18px;min-height:560px;display:flex;flex-direction:column}
+.who{text-align:center;margin:8px 0 2px;font-size:22px;font-weight:700}
+.st{text-align:center;color:#9fb3d9;min-height:22px}
+.av{width:86px;height:86px;border-radius:50%;background:#f08a24;margin:14px auto 4px;display:grid;place-items:center;font-size:40px;transition:box-shadow .2s}
+.av.talk{box-shadow:0 0 0 10px rgba(240,138,36,.25),0 0 0 22px rgba(240,138,36,.12)}
+.av.listen{background:#2e8b57;box-shadow:0 0 0 10px rgba(46,139,87,.25)}
+.log{flex:1;overflow:auto;margin:12px 0;display:flex;flex-direction:column;gap:6px;max-height:330px}
+.b{padding:8px 11px;border-radius:14px;max-width:86%;font-size:14.5px;line-height:1.35}
+.b.ia{background:#1f3157;align-self:flex-start}.b.cl{background:#2e8b57;align-self:flex-end}.b.sys{background:none;color:#9fb3d9;align-self:center;font-size:13px;text-align:center}
+.btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.call{background:#2e8b57;color:#fff;border:0;border-radius:40px;padding:16px 26px;font-size:18px;font-weight:700}
+.hang{background:#d64545;color:#fff;border:0;border-radius:40px;padding:12px 22px;font-size:16px;font-weight:700}
+.type{display:flex;gap:6px;margin-top:8px}.type input{flex:1;border-radius:20px;border:0;padding:10px 14px;font-size:15px}
+.type button{border:0;border-radius:20px;padding:0 14px;background:#f08a24;color:#fff;font-weight:700}
+.mut2{color:#9fb3d9;font-size:13px;text-align:center;margin-top:8px}
+</style></head>
+<body>
+<div class="top"><div class="brand"><div class="logo">D+</div><div>Driveway Plus<br><small>Teste da atendente com IA</small></div></div></div>
+<div class="wrap">
+  <div class="phone">
+    <div class="av" id="av">🤖</div>
+    <div class="who">Driveway Plus</div>
+    <div class="st" id="st">Toque em ligar. Fale em inglês, como um cliente americano.</div>
+    <div class="log" id="log"></div>
+    <div id="pre">
+      <label class="mut2" for="num" style="display:block;text-align:left;color:#cdd8ee">Seu número (simula o identificador de chamadas, opcional)</label>
+      <input id="num" type="tel" placeholder="(404) 555-0123" style="width:100%;border-radius:12px;border:0;padding:10px;margin:4px 0 12px">
+      <div class="btns"><button class="call" id="go">📞 Ligar</button></div>
+    </div>
+    <div id="inCall" style="display:none">
+      <div class="btns"><button class="hang" id="end">Desligar</button></div>
+      <div class="type"><input id="txt" placeholder="Ou digite a resposta (em inglês)" autocomplete="off"><button id="send">→</button></div>
+      <div class="mut2" id="micInfo"></div>
+    </div>
+    <div id="done" style="display:none" class="btns"><a class="btn" href="painel.html">Ver no painel</a><button class="call" id="again" style="font-size:15px;padding:10px 18px">Ligar de novo</button></div>
+  </div>
+  <p class="mut" style="text-align:center;max-width:420px;margin:12px auto">Demonstração: a voz é gravada (natural) e as respostas seguem o roteiro revisado. Na versão real, a ligação chega pelo número da empresa (Twilio) e a IA entende frases livres.</p>
+</div>
+<script src="common.js"></script>
+<script src="sky-audio.js"></script>
+<script>
+const $ = (i) => document.getElementById(i);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const player = new Audio(); player.preload = "auto";
+let onCall = false, typed = null, rec = null, transcript = [], data = {}, misses = 0, questionAsked = "";
+
+function bubble(who, text) { const d = document.createElement("div"); d.className = "b " + who; d.textContent = text; $("log").appendChild(d); $("log").scrollTop = 1e6; }
+function setSt(t, mode) { $("st").textContent = t; $("av").className = "av" + (mode ? " " + mode : ""); }
+
+function say(key) {
+  return new Promise((res) => {
+    if (!onCall) return res();
+    const text = SKY_TEXT[key]; bubble("ia", text); transcript.push({ who: "ia", text });
+    setSt("Sky está falando…", "talk");
+    player.src = SKY_AUDIO[key];
+    player.onended = () => res(); player.onerror = () => res();
+    const p = player.play(); if (p && p.catch) p.catch(() => setTimeout(res, 1200));
+  });
+}
+
+function listen() {
+  return new Promise((res) => {
+    if (!onCall) return res(null);
+    setSt(SR ? "Ouvindo… pode falar" : "Digite a resposta abaixo", "listen");
+    let finished = false;
+    const finish = (t) => { if (finished) return; finished = true; typed = null; try { rec && rec.abort(); } catch (e) {} rec = null; clearTimeout(timer);
+      const v = (t || "").trim(); if (v) { bubble("cl", v); transcript.push({ who: "cliente", text: v }); } res(v); };
+    typed = finish;                                   // o campo de texto também responde
+    const timer = setTimeout(() => finish(""), SR ? 9000 : 120000);
+    if (SR) {
+      try {
+        rec = new SR(); rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 1;
+        rec.onresult = (e) => finish(e.results[0][0].transcript);
+        rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { $("micInfo").textContent = "Microfone bloqueado: digite as respostas."; } };
+        rec.onend = () => { if (!finished) setTimeout(() => { if (!finished && rec) { try { rec.start(); } catch (e) {} } }, 150); };
+        rec.start();
+      } catch (e) { $("micInfo").textContent = "Não consegui ligar o microfone: digite as respostas."; }
+    }
+  });
+}
+
+const has = (t, re) => re.test(" " + t.toLowerCase() + " ");
+const R = {
+  human: /\b(person|human|representative|rep|agent|operator|manager|real person|talk to (someone|somebody|a person)|speak (to|with) (someone|somebody|a person)|not a robot|no robot)\b/,
+  angry: /(ridiculous|stupid|terrible|awful|worst|scam|fuck|shit|damn|hate this|useless|annoying)/,
+  existing: /(already (have|had) a|you guys (did|poured|installed|put)|my (job|project) with you|complain|complaint|warranty|existing customer|cracked after)/,
+  price: /(how much|what does it cost|what would it cost|what will it cost|does it cost|cost me|what's the price|whats the price|what is the price|price range|per square foot|how expensive|ballpark)/,
+  otherQ: /(licensed|license|insured|insurance|your hours|are you open|how long does|how long will|when can you start|do you do|financing)/,
+  yes: /\b(yes|yeah|yep|yup|sure|ok|okay|of course|correct|it is|go ahead|please|absolutely|sounds good|that's fine|fine)\b/,
+  no: /\b(no|nope|nah|not|landline|don't|do not)\b/,
+  done: /(\bno\b|nope|that's it|that is it|that's all|thats all|all set|nothing|i'm good|im good|bye|good bye|goodbye|no thanks|no thank you)/,
+};
+function service(t) {
+  const x = t.toLowerCase();
+  if (/stamp/.test(x)) return ["Stamped Concrete", "svc_stamped"];
+  if (/retain|wall/.test(x)) return ["Retaining Wall", "svc_wall"];
+  if (/fire ?pit/.test(x)) return ["Fire Pit", "svc_firepit"];
+  if (/repair|fix|crack|patch/.test(x)) return ["Driveway 4in", "svc_repair", "Reparo"];
+  if (/patio|slab|back ?yard/.test(x)) return ["Patio 4in", "svc_patio"];
+  if (/walk ?way|sidewalk|path/.test(x)) return ["Walkway", "svc_walkway"];
+  if (/drive ?way|driveway|drive way|parking/.test(x)) return ["Driveway 4in", "svc_driveway"];
+  return null;
+}
+
+class Stop extends Error {}
+// Faz uma pergunta e trata o que vale em qualquer momento (pessoa, irritação, cliente antigo, preço, outras dúvidas).
+async function ask(key, accept) {
+  let first = true, repeats = 0;
+  while (onCall) {
+    if (first) await say(key); first = false;
+    const t = await listen();
+    if (!onCall) throw new Stop();
+    if (t === null) throw new Stop();
+    if (!t) {                                         // silêncio ou não entendeu
+      misses++; repeats++;
+      if (repeats >= 2 || misses >= 3) { await say("notCatchBye"); return finishCall({ callback: true, callReason: "não entendeu a ligação" }); }
+      await say("notCatch1"); continue;
+    }
+    if (has(t, R.existing)) return humanFlow("existing", "cliente com obra");
+    if (has(t, R.angry)) return humanFlow("angry", "cliente irritado");
+    if (has(t, R.human)) return humanFlow("human", "pediu uma pessoa");
+    if (has(t, R.price) && key !== "open") { questionAsked = t; await say("price"); await say(key); continue; }
+    if (has(t, R.otherQ)) { questionAsked = t; await say("dontKnow"); await say(key); continue; }
+    const v = accept(t);
+    if (v !== undefined && v !== null) return v;
+    repeats++;
+    if (repeats >= 2) { await say("notCatchBye"); return finishCall({ callback: true, callReason: "não entendeu a ligação" }); }
+    await say("notCatch1");
+  }
+  throw new Stop();
+}
+
+async function humanFlow(key, reason) {
+  await say(key);
+  const name = await listen();
+  if (!onCall) throw new Stop();
+  if (name) data.name = cleanName(name);
+  await say("humanNum");
+  const a = await listen();
+  if (!onCall) throw new Stop();
+  if (a && has(a, R.no) && !has(a, R.yes)) { await say("humanNumAsk"); const n = await listen(); if (n) data.phone = n; }
+  await say("humanBye");
+  return finishCall({ callback: true, callReason: reason });
+}
+
+function cleanName(t) {
+  let n = t.replace(/^(hi|hey|hello)[, ]+/i, "").replace(/^(this is|it's|it is|my name is|my name's|i'm|i am|name's)\s+/i, "").replace(/[.!?]+$/, "").trim();
+  return n.split(/\s+/).slice(0, 4).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ").slice(0, 60);
+}
+
+let finishing = false;
+async function finishCall(extra) {
+  if (finishing) throw new Stop(); finishing = true;
+  onCall = false; setSt("Ligação encerrada. Criando o lead no painel…");
+  try {
+    const body = { ...data, ...extra, phone: data.phone || $("num").value.trim() || "", transcript, question: questionAsked || undefined };
+    await api("/api/call/finish", body);
+    bubble("sys", extra && extra.callback ? "📞 Pedido de retorno criado no painel e o dono foi avisado no WhatsApp." : "✅ Lead criado no painel: o satélite já está medindo e o orçamento sai em seguida.");
+    setSt("Pronto! Veja no painel.");
+  } catch (e) { bubble("sys", "Não consegui salvar no painel (" + e.message + ")."); setSt("Erro ao salvar."); }
+  $("inCall").style.display = "none"; $("done").style.display = "";
+  throw new Stop();
+}
+
+async function conversation() {
+  // 1. abertura
+  const firstAns = await ask("open", (t) => {
+    const s = service(t); if (s) return { svc: s };
+    if (/(estimate|quote|yes|yeah|sure|please|price|bid|concrete)/i.test(t)) return { go: true };
+    return null;
+  });
+  let svc = firstAns.svc;
+  // 2. projeto
+  if (!svc) svc = await ask("askProject", (t) => service(t));
+  data.service = svc[0]; if (svc[2]) data.condition = svc[2];
+  await say(svc[1]);
+  // 3. novo ou troca (só concreto plano)
+  if (/^(Driveway|Patio|Walkway|Stamped)/.test(svc[0]) && !svc[2]) {
+    data.condition = await ask("askCondition", (t) => /replac|old|existing|tear|remove|redo|re-do|current/i.test(t) ? "trocar o antigo" : /new|brand|first|nothing there|dirt|gravel/i.test(t) ? "novo" : null);
+    await say("condAck");
+  }
+  // 4. endereço
+  let tries = 0;
+  while (true) {
+    const addr = await ask(tries ? "notFound" : "askAddress", (t) => /\d/.test(t) || t.split(/\s+/).length >= 3 ? t : null);
+    data.address = addr;
+    await say("lookingUp");
+    let g = { found: false };
+    try { g = await api("/api/call/geo", { address: addr }); } catch (e) {}
+    if (!onCall) throw new Stop();
+    if (g.found) { await say(g.ga ? "foundIt" : "outArea"); break; }
+    tries++;
+    if (tries >= 2) { await say("notFound2"); break; }
+  }
+  // 5. nome
+  data.name = cleanName(await ask("askName", (t) => t.trim().length >= 2 ? t : null));
+  await say("nameAck");
+  // 6. prazo
+  data.timeline = await ask("askTimeline", (t) => /month|week|asap|soon|now|spring|summer|fall|winter|year|pric|just|looking|later|not sure|don't know|whenever/i.test(t) ? t : t.split(/\s+/).length >= 2 ? t : null);
+  // 7. SMS
+  data.smsOk = await ask("askSms", (t) => has(t, R.no) && !/no problem/i.test(t) ? false : has(t, R.yes) ? true : null);
+  if (!data.smsOk) await say("smsNo");
+  // 8. fechamento
+  const more = await ask("close", (t) => has(t, R.done) ? "done" : t.length > 2 ? "q" : null);
+  if (more === "q") { questionAsked = questionAsked || transcript[transcript.length - 1].text; await say("dontKnow"); }
+  await say("bye");
+  return finishCall({});
+}
+
+$("go").onclick = async () => {
+  // destrava o áudio dentro do toque (iPhone/iPad)
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  onCall = true; finishing = false; transcript = []; data = {}; misses = 0; questionAsked = ""; $("log").innerHTML = "";
+  $("pre").style.display = "none"; $("inCall").style.display = ""; $("done").style.display = "none";
+  if (!SR) $("micInfo").textContent = "Este navegador não tem reconhecimento de voz: digite as respostas (no Chrome dá para falar).";
+  bubble("sys", "Chamando Driveway Plus…");
+  try { await conversation(); } catch (e) { if (!(e instanceof Stop)) { console.error(e); bubble("sys", "Erro: " + e.message); } }
+};
+$("end").onclick = () => {
+  if (!onCall) return; player.pause(); bubble("sys", "Você desligou.");
+  if (typed) typed("");
+  const partial = data.address || data.name;
+  onCall = false;
+  if (partial) { onCall = true; finishCall({ callback: true, callReason: "desligou no meio" }).catch(() => {}); }
+  else { setSt("Ligação encerrada."); $("inCall").style.display = "none"; $("done").style.display = ""; }
+};
+$("send").onclick = () => { const v = $("txt").value; $("txt").value = ""; if (typed && v.trim()) typed(v); };
+$("txt").addEventListener("keydown", (e) => { if (e.key === "Enter") $("send").click(); });
+$("again").onclick = () => { $("pre").style.display = ""; $("done").style.display = "none"; $("log").innerHTML = ""; setSt("Toque em ligar."); };
+</script>
+</body></html>
