@@ -64,6 +64,15 @@ main > .hero > .wrap{height:auto}
 main > .section{height:auto !important;min-height:0 !important;padding:clamp(56px,7vw,96px) 0}
 main > .section > .wrap{height:auto !important}
 .skip:not(:focus){position:absolute;left:-9999px}
+.t-lead.short{display:none}
+@media (max-width:820px){.t-lead.long,.hero-facts.long{display:none}.t-lead.short{display:block;margin-top:10px}
+ main > .hero{padding-top:20px !important;padding-bottom:28px !important}
+ .hero-copy h1{font-size:30px !important;line-height:1.1}
+ .hero-split > .hero-visual{margin-top:18px !important}
+ .request{padding:18px}.request h2{display:none}.request > #form > p.muted{display:none}
+ .request .field{margin-top:10px}.request .field:first-of-type{margin-top:0}
+ .request input:not([type=checkbox]),.request select{padding:10px 12px}
+ .request textarea{min-height:44px;height:44px}.site-head .btn{display:none}.site-head .wrap{min-height:52px}.request label{margin-bottom:4px}.request .consent{font-size:13px;margin-top:10px}.request .btn{margin-top:12px}}
 @media (max-width:420px){.site-head .btn{padding-inline:14px;font-size:15px}.brandline{font-size:19px}}
 @media (max-width:820px){.steps,.trades{grid-template-columns:1fr}main > .hero{min-height:0;display:block !important;max-height:none !important;overflow:visible}main > .hero > .wrap,.hero-text.hero-split{display:block !important;height:auto !important;max-height:none !important}.hero-split > .hero-visual{margin-top:32px;height:auto !important;max-height:none !important}}
 </style>
@@ -84,8 +93,9 @@ main > .section > .wrap{height:auto !important}
       <div class="hero-text grid hero-split">
         <div class="hero-copy span-5">
           <h1 id="hero-h">Concrete driveways and patios for homes across metro Atlanta</h1>
-          <p class="t-lead">Send us the address. We measure the job from satellite photos and text you a free estimate, usually by the end of the next business day. Nobody has to come out just to give you a price.</p>
-          <dl class="hero-facts">
+          <p class="t-lead short">Free estimate by text. We measure from satellite photos, no visit needed.</p>
+          <p class="t-lead long">Send us the address. We measure the job from satellite photos and text you a free estimate, usually by the end of the next business day. Nobody has to come out just to give you a price.</p>
+          <dl class="hero-facts long">
             <div><dt>Estimate</dt><dd>Free, by text</dd></div>
             <div><dt>Measured</dt><dd>From satellite photos</dd></div>
             <div><dt>Area</dt><dd>Metro Atlanta, GA</dd></div>
