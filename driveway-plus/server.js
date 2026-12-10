@@ -538,7 +538,9 @@ function twilioIncoming(req, res) {
     if (!twilioSignatureOk(req, params)) { res.writeHead(403); return res.end(); }
     const from = String(params.From || "").replace(/\D/g, "").slice(-10);
     const owner = S.team.find((m) => m.role === "dono" && m.phone && m.phone.replace(/\D/g, "").slice(-10) === from);
-    if (!owner) {                                    // cliente respondendo o orçamento
+    const ownerCmd = /^(resumo|atualizar|update|1|📊)/i.test(String(params.Body || "").trim());
+    const hasLead = S.leads.some((l) => l.phone && l.phone.replace(/\D/g, "").slice(-10) === from && l.status === "enviado");
+    if (!owner || (!ownerCmd && hasLead)) {          // cliente respondendo o orçamento (no teste o dono também faz de cliente)
       const lead = S.leads.filter((l) => l.phone && l.phone.replace(/\D/g, "").slice(-10) === from && (l.status === "enviado" || l.status === "fechado"))
         .sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0))[0];
       if (!lead) return xml("");
