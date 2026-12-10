@@ -244,7 +244,7 @@ function seed() {
   const mk = (name, address, service, sqft, status, ageDays) => {
     const l = { id: id(), tok: tok(), name, phone: "", email: "", address, service, notes: "", source: "Site",
       createdAt: t - ageDays * DAY, status, geo: null, polygon: null, demo: true };
-    l.areaSqft = sqft; l.estimate = estimate(service, sqft);
+    l.areaSqft = sqft; l.estimate = estimate(service, sqft); l.measured = true;
     if (status === "enviado") l.sentAt = t - ageDays * DAY;
     if (status === "fechado") l.closedAt = t - (ageDays - 2) * DAY;
     S.leads.push(l); return l;
@@ -283,6 +283,7 @@ function newLead(b) {
     source: b.source === "Telefone" ? "Telefone" : b.source === "Ligação IA" ? "Ligação IA" : "Site", createdAt: now(), status: "novo", geo: null, polygon: null,
     callback: !!b.callback, callReason: String(b.callReason || "").slice(0, 60), smsOk: b.smsOk === true ? now() : null };
   const hint = +b.sqft > 0 ? Math.min(Math.round(+b.sqft), 20000) : DEFAULT_SQFT[service];
+  l.measured = +b.sqft > 0;
   l.areaSqft = hint; l.estimate = estimate(service, hint);
   S.leads.push(l);
   const first = l.name.split(" ")[0];
@@ -306,13 +307,18 @@ async function locateLead(state, l, hint) {
   push();
 }
 
-function recalc(l) { l.estimate = estimate(l.service, l.areaSqft); }
+function recalc(l) {
+  const e = estimate(l.service, l.areaSqft);
+  const d = Math.max(0, Math.min(Math.round(+l.discount || 0), e.price));
+  if (d) { e.listPrice = e.price; e.discount = d; e.price = e.price - d; e.profit = e.price - e.cost; e.margin = e.cost ? e.profit / e.cost : 0; }
+  l.estimate = e;
+}
 
-function sendEstimate(l) {
-  if (l.status !== "novo" && l.status !== "orcado") return false;   // já enviado, fechado ou perdido
+function sendEstimate(l, resend) {
+  if (resend ? l.status !== "enviado" : (l.status !== "novo" && l.status !== "orcado")) return false;   // já enviado, fechado ou perdido
   l.status = "enviado"; l.sentAt = now(); l.followups = [];
   const link = `${S.base}/orcamento.html?id=${l.id}`;
-  msg("cliente:" + l.id, `Hi ${l.name.split(" ")[0]}, your estimate is ready: ${l.estimate.label}, ${l.estimate.area} ${l.estimate.unitLabel === "un" ? "unit(s)" : l.estimate.unitLabel.replace("de face", "of wall face")} — ${money(l.estimate.price)}.\nSee the details here: ${link}\nReply YES to schedule.`, { leadId: l.id, buttons: ["YES, schedule it"], link });
+  msg("cliente:" + l.id, `Hi ${l.name.split(" ")[0]}, ${resend ? "here is your updated estimate" : "your estimate is ready"}: ${l.estimate.label}, ${l.estimate.area} ${l.estimate.unitLabel === "un" ? "unit(s)" : l.estimate.unitLabel.replace("de face", "of wall face")} — ${money(l.estimate.price)}${l.estimate.discount ? ` (includes a ${money(l.estimate.discount)} discount)` : ""}.\nSee the details here: ${link}\nReply YES to schedule.`, { leadId: l.id, buttons: ["YES, schedule it"], link });
   toOwner(`📤 Orçamento enviado para ${l.name} (${money(l.estimate.price)}). Se ele não responder, eu faço o follow-up.`);
   return true;
 }
@@ -461,8 +467,8 @@ async function retellBackfill() {
 }
 function importRetellCall(c) {
   const callId = String(c.call_id || "");
-  if (callId && (retellSeen.has(callId) || S.leads.some((l) => l.callId === callId))) return null;
-  if (callId) retellSeen.add(callId);
+  if (callId && (retellSeen.has(callId) || (S.retellIds || []).includes(callId) || S.leads.some((l) => l.callId === callId))) return null;
+  if (callId) { retellSeen.add(callId); S.retellIds = [...(S.retellIds || []), callId].slice(-300); }
   const a = { ...((c.call_analysis && c.call_analysis.custom_analysis_data) || {}) };
   for (const k of Object.keys(a)) if (typeof a[k] === "string" && /^(n\/?a|none|null|unknown|not (provided|given|asked)|-)?$/i.test(a[k].trim())) a[k] = "";
   const yes = (v) => v === true || /^(true|yes|sim)$/i.test(String(v));
@@ -519,7 +525,8 @@ async function loadSaved() {
   try {
     const d = await dbCall("driveway_load", {});
     if (d && Array.isArray(d.leads) && Array.isArray(d.team)) { S = { messages: [], jobs: [], ...d }; console.log("dados recuperados:", S.leads.length, "leads"); }
-    S.gen = ((d && d.gen) || 0) + 1;   // cada servidor novo é uma geração acima: o banco recusa o que vier de uma cópia antiga
+    S.gen = ((d && d.gen) || 0) + 1;
+    for (const l of S.leads) if (l.measured === undefined) l.measured = l.source !== "Ligação IA" || !!l.manualArea;   // cada servidor novo é uma geração acima: o banco recusa o que vier de uma cópia antiga
     saveSoon();
   } catch (e) { console.error("não carregou os dados salvos:", e.message); }
 }
@@ -585,7 +592,7 @@ const server = http.createServer(async (req, res) => {
       const l = S.leads.find((x) => x.id === m[1]); if (!l) return json(res, 404, {});
       const e = l.estimate;
       return json(res, 200, { id: l.id, name: l.name, address: l.address, sentAt: l.sentAt, createdAt: l.createdAt,
-        estimate: { label: e.label, kind: e.kind, unitLabel: e.unitLabel, thickness: e.thickness, area: e.area, unitPrice: e.unitPrice, price: e.price } });
+        estimate: { label: e.label, kind: e.kind, unitLabel: e.unitLabel, thickness: e.thickness, area: e.area, unitPrice: e.unitPrice, price: e.price, listPrice: e.listPrice, discount: e.discount } });
     }
     if (p === "/api/messages") {
       const to = u.searchParams.get("to") || "";
@@ -643,8 +650,10 @@ const server = http.createServer(async (req, res) => {
         if (act === "polygon") {
           const poly = cleanPolygon(b.polygon, l.geo);
           if (!poly) return json(res, 400, { error: "contorno inválido" });
-          l.polygon = poly; if (SERVICES[l.service].kind === "slab") { l.areaSqft = Math.round(polygonSqft(poly)); l.manualArea = false; recalc(l); }
-        } else if (act === "area" && +b.sqft > 0) { l.areaSqft = Math.min(Math.round(+b.sqft), MAX_SQFT); l.manualArea = true; recalc(l); }
+          l.polygon = poly; l.measured = true; if (SERVICES[l.service].kind === "slab") { l.areaSqft = Math.round(polygonSqft(poly)); l.manualArea = false; recalc(l); }
+        } else if (act === "area" && +b.sqft > 0) { l.areaSqft = Math.min(Math.round(+b.sqft), MAX_SQFT); l.manualArea = true; l.measured = true; recalc(l); }
+        else if (act === "discount") { l.discount = Math.max(0, Math.round(+b.amount || 0)); recalc(l); }
+        else if (act === "resend") sendEstimate(l, true);
         else if (act === "service" && has(SERVICES, b.service)) {
           const before = SERVICES[l.service].kind, after = SERVICES[b.service].kind;
           l.service = b.service;
@@ -672,11 +681,14 @@ const server = http.createServer(async (req, res) => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || "") || isNaN(new Date(b.date + "T12:00"))) return json(res, 400, { error: "data" });
         scheduleJob(job, b.date); push(); return json(res, 200, { ok: true });
       }
-      if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); const tested = S.ownerTested; seed(); S.ownerTested = tested; ensureOwnerPhone(); push(); return json(res, 200, { ok: true }); }
+      if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); const tested = S.ownerTested, keep = S.team.filter((m) => !m.demo), done = S.retellIds || [];
+        seed(); S.ownerTested = tested; S.retellIds = done;
+        for (const m of keep) if (!S.team.some((x) => x.id === m.id || (m.role === "dono" && x.role === "dono"))) S.team.push(m); ensureOwnerPhone(); push(); return json(res, 200, { ok: true }); }
       if (p === "/api/minhas") {   // app do setor: as tarefas de uma pessoa do time
         const to = String(b.quem || "");
         if (!to.startsWith("membro:") || !canSee(to, b.t, admin)) return json(res, 401, { error: "senha" });
         const mem = S.team.find((x) => "membro:" + x.id === to);
+        if (!mem) return json(res, 401, { error: "senha" });
         const tasks = [];
         const seen = new Set();
         for (const mm of S.messages.slice().reverse()) {

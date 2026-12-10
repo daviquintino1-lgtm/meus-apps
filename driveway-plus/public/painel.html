@@ -132,7 +132,7 @@ const tick = () => ($("clock").textContent = new Date().toLocaleString("pt-BR", 
 tick(); setInterval(tick, 1000);
 
 const stPill = { pendente: '<span class="pill warn">aguardando</span>', ok: '<span class="pill ok">confirmou</span>', problema: '<span class="pill bad">problema</span>' };
-function personPills(j, role) { if (!j.date) return '<span class="pill warn">esperando o dono escolher a data</span>';
+function personPills(j, role) { if (!j.date) return canEdit() ? '<span class="pill warn">📅 toque aqui para marcar a data</span>' : '<span class="pill warn">esperando o dono escolher a data</span>';
   const p = j.people.filter((x) => x.role === role);
   return p.length ? p.map((x) => `<span>${esc(String(x.name || "?").replace("Equipe — ", ""))} ${stPill[x.st] || ""}</span>`).join(" ") : '<span class="s">ninguém nessa função</span>'; }
 const fmtDate = (d) => d ? new Date(d + "T12:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }) : "📅 sem data";
@@ -162,16 +162,16 @@ function render() {
   $("n3").textContent = J.length;
   $("s3").innerHTML = J.map((j) => card("c" + j.id + JSON.stringify(j.confirmations), `<div class="row"><b>${esc(j.name)}</b><span class="s">${fmtDate(j.date)}</span></div>
     <div class="s">${[j.estimate.materials[0], j.estimate.materials[4], j.estimate.materials[5]].map((m) => `${esc(m.item)} ${m.qty} ${esc(m.unit)}`).join(" · ")}</div>
-    <div class="ppl">${personPills(j, "compras")}</div>`)).join("") || '<div class="empty">Nada para comprar.</div>';
+    <div class="ppl">${personPills(j, "compras")}</div>`, j.leadId)).join("") || '<div class="empty">Nada para comprar.</div>';
 
   $("n4").textContent = J.length;
   $("s4").innerHTML = J.map((j) => card("m" + j.id + JSON.stringify(j.confirmations), `<div class="row"><b>${fmtDate(j.date)}${j.date ? " · 6h30" : ""}</b><span class="s">${j.estimate.concreteYd3 ? j.estimate.concreteYd3 + " yd³" : ""}</span></div>
-    <div class="s">${esc(j.address)}</div><div class="ppl">${personPills(j, "motorista")}</div>`)).join("") || '<div class="empty">Nenhuma entrega marcada.</div>';
+    <div class="s">${esc(j.address)}</div><div class="ppl">${personPills(j, "motorista")}</div>`, j.leadId)).join("") || '<div class="empty">Nenhuma entrega marcada.</div>';
 
   $("n5").textContent = J.length;
   $("s5").innerHTML = J.map((j) => { const eq = j.people.filter((x) => x.role === "equipe"), ok = eq.filter((x) => x.st === "ok").length;
     return card("q" + j.id + JSON.stringify(j.confirmations), `<div class="row"><b>${fmtDate(j.date)} · ${esc(j.name)}</b><span class="pill ${ok === eq.length && eq.length ? "ok" : "warn"}">${ok} de ${eq.length}</span></div>
-    <div class="s">${esc(j.estimate.label)} · ${j.estimate.area} ${esc(j.estimate.unitLabel || "sq ft")}</div><div class="ppl">${personPills(j, "equipe")}</div>`); }).join("") || '<div class="empty">Nenhuma obra marcada.</div>';
+    <div class="s">${esc(j.estimate.label)} · ${j.estimate.area} ${esc(j.estimate.unitLabel || "sq ft")}</div><div class="ppl">${personPills(j, "equipe")}</div>`, j.leadId); }).join("") || '<div class="empty">Nenhuma obra marcada.</div>';
 
   const w = S.week;
   $("s6").innerHTML = `<div class="stat"><div><span class="s">Fechado</span><b>${money(w.sold)}</b></div><div><span class="s">Lucro previsto</span><b>${money(w.profit)}</b></div>
@@ -406,7 +406,7 @@ function side() {
     ? "<div>📍 Procurando a casa no mapa…</div>"
     : `<div>📍 Não achei este endereço até o número da casa.<br><span style="font-size:14px;opacity:.8">${esc(l.address)}</span><br><span style="font-size:14px;opacity:.8">Peça o endereço completo ao cliente, ou digite a área ao lado.</span></div>`;
   const ae = document.activeElement;
-  if (ae && (ae.id === "sq" || ae.id === "svc" || ae.id === "jd")) return; // não atrapalha quem está digitando ou escolhendo
+  if (ae && (ae.id === "sq" || ae.id === "svc" || ae.id === "jd" || ae.id === "disc")) return; // não atrapalha quem está digitando ou escolhendo
   const e = l.estimate, u = e.unitLabel || "sq ft", job = S.jobs.find((j) => j.leadId === l.id);
   const opts = Object.entries(S.services).map(([k, v]) => `<option value="${esc(k)}" ${k === l.service ? "selected" : ""}>${esc(v)}</option>`).join("");
   const st = { novo: "medindo…", orcado: "pronto para aprovar", enviado: "enviado ao cliente", fechado: "fechado ✅", perdido: "perdido" }[l.status];
@@ -431,21 +431,25 @@ function side() {
     <label for="svc">Serviço</label><select id="svc" ${edit ? "" : "disabled"}>${opts}</select>
     <label for="sq">${qtyLabel}</label><input id="sq" type="number" min="1" inputmode="numeric" value="${e.area}" ${edit ? "" : "disabled"}>
     ${e.kind !== "slab" ? `<div class="s">O desenho no satélite não mede ${e.kind === "pit" ? "fire pit" : "a face da parede"}: digite o valor acima.</div>` : ""}
+    ${e.kind === "slab" && !l.measured && l.status !== "fechado" && l.status !== "perdido" ? `<div class="note-box" style="border-color:#e67e22;background:#fff4e8">📏 <b>Área ainda não conferida.</b> ${e.area} sq ft é só um tamanho padrão. Ajuste os cantos no satélite (e salve) ou digite a área certa acima antes de enviar.</div>` : ""}
     <div style="margin:12px 0 4px" class="mut">Preço para o cliente (preço de mercado)</div><div class="big">${money(e.price)}</div>
     <table>
-      <tr><td>${e.area} ${esc(u)} × ${moneyU(e.unitPrice)}</td><td>${money(e.price)}</td></tr>
+      <tr><td>${e.area} ${esc(u)} × ${moneyU(e.unitPrice)}</td><td>${money(e.listPrice || e.price)}</td></tr>
+      ${e.discount ? `<tr><td>🏷️ Desconto</td><td>−${money(e.discount)}</td></tr>` : ""}
       ${e.cost === undefined ? "" : `<tr><td>Material</td><td>${money(e.matCost)}</td></tr>
       <tr><td>Mão de obra</td><td>${money(e.laborCost)}</td></tr>
       <tr><td>Custo total (${money2(e.unitCost)} por ${esc(u)})</td><td>${money(e.cost)}</td></tr>
       <tr><td><b>Lucro previsto (${Math.round(e.margin * 100)}% sobre o custo)</b></td><td><b>${money(e.profit)}</b></td></tr>`}
       ${e.concreteYd3 ? `<tr><td>Concreto (com 5% de perda)</td><td>${e.concreteYd3} yd³</td></tr>` : ""}
     </table>
+    ${edit && l.status !== "fechado" && l.status !== "perdido" ? `<div class="row" style="margin-top:10px;gap:6px"><label for="disc" style="margin:0">🏷️ Desconto ($)</label><input id="disc" type="number" min="0" step="10" inputmode="numeric" value="${l.discount || ""}" placeholder="0" style="flex:1"><button id="discgo">Aplicar</button></div>` : ""}
     <details style="margin-top:8px"><summary class="s" style="cursor:pointer">📦 Lista de material (${e.materials.filter((m) => !m.mix).length} itens)</summary>
       <table style="margin-top:4px">${e.materials.filter((m) => !m.mix).map((m) => `<tr><td>${esc(m.item)}</td><td>${m.qty} ${esc(m.unit)}</td></tr>`).join("")}</table>
       ${e.materials.some((m) => m.mix) ? `<div class="s" style="margin-top:4px">Se misturar na obra: ${e.materials.filter((m) => m.mix).map((m) => `${esc(m.item.toLowerCase())} ${m.qty} ${esc(m.unit)}`).join(", ")}</div>` : ""}
     </details>
     <div class="acts">
-      ${edit && l.status === "orcado" ? `<button class="primary" id="send">Aprovar e enviar ao cliente</button>` : ""}
+      ${edit && l.status === "orcado" ? (e.kind === "slab" && !l.measured ? `<button class="primary" disabled title="Confira a área primeiro">Aprovar e enviar (confira a área)</button>` : `<button class="primary" id="send">${l.sentAt ? "Reenviar ao cliente" : "Aprovar e enviar ao cliente"}</button>`) : ""}
+      ${edit && l.status === "enviado" ? `<button id="resend">Reenviar com o preço novo</button>` : ""}
       ${l.status === "novo" ? `<span class="pill warn">Procurando a casa… o botão de enviar aparece em seguida</span>` : ""}
       ${edit && l.status === "enviado" ? `<button class="primary" id="close">Cliente aceitou — fechou</button><button id="fu2">⏩ Simular 3 dias sem resposta</button>` : ""}
       ${edit && l.status !== "fechado" && l.status !== "perdido" ? `<button class="ghost" id="lost">Perdido</button>` : ""}
@@ -466,6 +470,8 @@ function side() {
   };
   if ($("lost")) $("lost").onclick = () => act("lost", {});
   if ($("called")) $("called").onclick = () => act("called", {});
+  if ($("discgo")) $("discgo").onclick = () => act("discount", { amount: +$("disc").value || 0 });
+  if ($("resend")) $("resend").onclick = () => act("resend", {});
   if ($("jgo")) $("jgo").onclick = async () => {
     const d = $("jd").value;
     if (!d) { $("jd").focus(); toast("Escolha o dia da obra primeiro"); return; }
