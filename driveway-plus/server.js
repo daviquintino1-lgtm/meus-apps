@@ -251,7 +251,7 @@ function toOwner(text, extra) { S.team.filter((m) => m.role === "dono").forEach(
 
 function seed(empty) {
   const gen = S && S.gen;
-  S = { leads: [], team: [], messages: [], jobs: [], base: process.env.BASE_URL || "", gen, cleanStart: !!empty };
+  S = { leads: [], team: [], messages: [], jobs: [], base: process.env.BASE_URL || "", gen, cleanStart: !!empty, resetAt: empty ? Date.now() : 0 };
   const t = now();
   if (empty) return;   // começar do zero: sem clientes nem time fictícios
   [["Raimundo (demo)", "dono"], ["Maria", "compras"], ["Carlos", "motorista"], ["Equipe — Zé", "equipe"], ["Equipe — Léo", "equipe"]]
@@ -488,6 +488,7 @@ async function retellBackfill() {
     for (const c of list.reverse()) {
       if (c.call_type && c.call_type !== "phone_call") continue;   // ignora os testes pelo navegador do Retell
       if (!c.call_analysis || (c.start_timestamp && now() - c.start_timestamp > 3 * DAY)) continue;
+      if (c.start_timestamp && S.resetAt && c.start_timestamp < S.resetAt) continue;   // ligação de antes do "Recomeçar": não volta
       if (importRetellCall(c)) n++;
     }
     if (n) console.log("ligações recuperadas do Retell:", n);
@@ -628,11 +629,9 @@ async function loadSaved() {
     const d = await dbCall("driveway_load", {});
     if (d && Array.isArray(d.leads) && Array.isArray(d.team)) { S = { messages: [], jobs: [], ...d }; console.log("dados recuperados:", S.leads.length, "leads"); }
     S.gen = ((d && d.gen) || 0) + 1;
-    if (!S.wipe1210) {   // Davi pediu em 10/12/2026: apagar todos os testes e os nomes fictícios, uma vez
-      S.leads = []; S.jobs = []; S.messages = []; S.team = S.team.filter((m) => !m.demo || (m.role === "dono" && m.phone)); S.team.forEach((m) => delete m.demo); S.wipe1210 = true; S.cleanStart = true; ensureOwnerPhone();
-    }
     for (const l of S.leads) if (l.measured === undefined) l.measured = l.source !== "Ligação IA" || !!l.manualArea;   // cada servidor novo é uma geração acima: o banco recusa o que vier de uma cópia antiga
     saveSoon();
+    if (!S.resetAt) S.resetAt = Date.now();   // uma vez: ligações antigas do Retell não voltam a virar lead
     if (process.env.GOOGLE_MAPS_KEY) setTimeout(relocateApprox, 5000);
   } catch (e) { console.error("não carregou os dados salvos:", e.message); }
 }
