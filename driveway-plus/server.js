@@ -228,7 +228,8 @@ function msg(to, text, extra = {}) {
     const mem = S.team.find((x) => "membro:" + x.id === to);
     const base = (S.base || process.env.BASE_URL || "").replace(/\/$/, "");
     const link = mem && mem.role !== "dono" && base ? `\n\n👉 Abrir no app: ${base}/setor.html?quem=membro:${mem.id}&t=${mem.tok}` : "";
-    if (mem) sendWhatsApp(mem.phone, text + (extra.jobId || extra.welcome ? link : ""));
+    const urgent = /^(📞|✅|⚠️)/.test(text) || extra.urgent;   // dono: no WhatsApp só o importante; o resto fica no painel e no resumo
+    if (mem && (mem.role !== "dono" || urgent)) sendWhatsApp(mem.phone, text + (extra.jobId || extra.welcome ? link : "") + (mem.role === "dono" ? "\n\n📊 Mande *resumo* para ver o dia." : ""));
   }
   if (to.startsWith("cliente:")) { const l = S.leads.find((x) => "cliente:" + x.id === to); if (l) sendWhatsApp(l.phone, text); }
   return m;
@@ -485,6 +486,54 @@ function importRetellCall(c) {
   return l;
 }
 
+// ---------- Resumo do dia para o dono (pedido pelo WhatsApp: "resumo") ----------
+const dayKey = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+function dailySummary() {
+  const hoje = dayKey(now()), isToday = (t) => t && dayKey(t) === hoje;
+  const novos = S.leads.filter((l) => isToday(l.createdAt));
+  const enviados = S.leads.filter((l) => isToday(l.sentAt));
+  const fechados = S.leads.filter((l) => l.status === "fechado" && isToday(l.closedAt));
+  const medir = S.leads.filter((l) => (l.status === "novo" || l.status === "orcado") && !(l.estimate.area > 0) && !l.callback);
+  const retorno = S.leads.filter((l) => l.callback);
+  const amanha = dayKey(now() + DAY);
+  const obras = S.jobs.filter((j) => j.date === hoje || j.date === amanha).map((j) => { const l = S.leads.find((x) => x.id === j.leadId); return `${j.date === hoje ? "hoje" : "amanhã"}: ${l ? l.name : "?"}`; });
+  const hora = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
+  const base = (S.base || process.env.BASE_URL || "").replace(/\/$/, "");
+  return [`📊 *Resumo de hoje* (até ${hora})`, "",
+    `🆕 Leads novos: *${novos.length}*` + (novos.length ? ` (${novos.filter((l) => l.source === "Ligação IA").length} por ligação, ${novos.filter((l) => l.source === "Site").length} pelo site)` : ""),
+    `📏 Falta medir: *${medir.length}*`,
+    `📤 Orçamentos enviados: *${enviados.length}*`,
+    `✅ Fechados: *${fechados.length}*` + (fechados.length ? ` — ${money(fechados.reduce((a, l) => a + l.estimate.price, 0))}` : ""),
+    `📞 Ligar de volta: *${retorno.length}*` + (retorno.length ? ` (${retorno.slice(0, 5).map((l) => l.name).join(", ")})` : ""),
+    `📅 Obras: ${obras.length ? obras.join(" · ") : "nenhuma hoje ou amanhã"}`, "",
+    `Semana e mês no painel: ${base}/painel.html`].join("\n");
+}
+function twilioSignatureOk(req, params) {
+  if (!TW.token) return false;
+  const got = String(req.headers["x-twilio-signature"] || "");
+  const tail = Object.keys(params).sort().map((k) => k + params[k]).join("");
+  const bases = [process.env.BASE_URL, S.base, req.headers.host && "https://" + req.headers.host].filter(Boolean).map((b) => b.replace(/\/$/, ""));
+  return bases.some((base) => {
+    const expected = crypto.createHmac("sha1", TW.token).update(base + (req.url || "") + tail).digest("base64");
+    return got.length === expected.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expected));
+  });
+}
+function twilioIncoming(req, res) {
+  let d = "";
+  req.on("data", (c) => { if (d.length < 2e4) d += c; });
+  req.on("end", () => {
+    const params = Object.fromEntries(new URLSearchParams(d));
+    const xml = (t) => { res.writeHead(200, { "Content-Type": "text/xml" }); res.end(`<?xml version="1.0" encoding="UTF-8"?><Response>${t ? `<Message>${String(t).replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]))}</Message>` : ""}</Response>`); };
+    if (!twilioSignatureOk(req, params)) { res.writeHead(403); return res.end(); }
+    const from = String(params.From || "").replace(/\D/g, "").slice(-10);
+    const owner = S.team.find((m) => m.role === "dono" && m.phone && m.phone.replace(/\D/g, "").slice(-10) === from);
+    if (!owner) return xml("");                     // por enquanto só o dono conversa com o sistema
+    const body = String(params.Body || "").trim().toLowerCase();
+    if (/^(resumo|atualizar|update|1|📊)/.test(body)) return xml(dailySummary());
+    return xml("Oi! Mande *resumo* para ver o resumo do dia (leads, orçamentos, fechados e obras).");
+  });
+}
+
 // ---------- Guardar os dados (Supabase), para não sumir quando o servidor reinicia ----------
 const DB = process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY && process.env.DP_DB_SECRET
   ? { url: process.env.SUPABASE_URL.replace(/\/$/, ""), key: process.env.SUPABASE_ANON_KEY, secret: process.env.DP_DB_SECRET } : null;
@@ -602,6 +651,7 @@ const server = http.createServer(async (req, res) => {
       if (known && !canSee(to, u.searchParams.get("t"), admin)) return json(res, 401, { error: "senha" });
       return json(res, 200, { known, messages: known ? S.messages.filter((mm) => mm.to === to) : [] });
     }
+    if (req.method === "POST" && p === "/api/twilio/in") return twilioIncoming(req, res);
     if (req.method === "POST") {
       const isRetell = p === "/api/retell";
       const b = await body(req, isRetell ? 3e6 : 1e5);   // o Retell manda a transcrição inteira
