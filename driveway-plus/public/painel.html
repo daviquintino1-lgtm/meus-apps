@@ -310,6 +310,10 @@ function clearPoly() { if (!map) return; if (polyLayer) map.removeLayer(polyLaye
 function setTag(pts) {
   const l = lead();
   if (drawing && pts.length < 3) { $("areatag").textContent = "Toque nos cantos do driveway"; return; }
+  if (drawing && l && l.estimate.kind === "slab" && l.estimate.unitPrice) {   // prévia do preço enquanto desenha
+    const a = Math.round(area(pts));
+    $("areatag").textContent = `≈ ${a} sq ft · ≈ ${money(a * l.estimate.unitPrice - (l.discount || 0))} — aperte ✔ Pronto para salvar`; return;
+  }
   if (!drawing && l && (l.manualArea || (l.estimate.kind && l.estimate.kind !== "slab"))) { $("areatag").textContent = `Usando o valor digitado: ${l.estimate.area} ${l.estimate.unitLabel} (o desenho tem ≈ ${Math.round(area(pts))} sq ft de piso)`; return; }
   $("areatag").textContent = pts.length >= 3 ? "≈ " + Math.round(area(pts)) + " sq ft" : (l && l.estimate.kind === "slab" ? "Sem medida: toque em ✏️ Iniciar desenho" : "");
 }
@@ -379,6 +383,7 @@ async function savePoly(pts) {
 }
 function stopDraw() { drawing = false; $("redraw").style.display = ""; $("finish").style.display = "none"; $("cancel").style.display = "none"; if (map) map.getContainer().style.cursor = ""; }
 $("redraw").onclick = () => { const l = lead(); if (!l || !l.geo || !canEdit()) return; select(-1); drawing = true; drawPts = []; clearPoly(); setTag([]);
+  if ($("send")) { $("send").disabled = true; $("send").textContent = "Salve o desenho primeiro (✔ Pronto)"; }
   $("redraw").style.display = "none"; $("finish").style.display = ""; $("cancel").style.display = ""; map.getContainer().style.cursor = "crosshair";
   $("areatag").textContent = "Clique em cada canto · arraste para ajustar · ✔ Pronto para salvar"; };
 $("cancel").onclick = () => { stopDraw(); const l = lead(); drawnKey = ""; if (l && l.polygon) { drawnKey = JSON.stringify(l.polygon); drawPoly(l.polygon, canEdit()); } };
@@ -473,6 +478,7 @@ function side() {
   };
   if ($("lost")) $("lost").onclick = () => act("lost", {});
   if ($("called")) $("called").onclick = () => act("called", {});
+  if (drawing && $("send")) { $("send").disabled = true; $("send").textContent = "Salve o desenho primeiro (✔ Pronto)"; }
   if ($("discgo")) $("discgo").onclick = () => act("discount", { amount: +$("disc").value || 0 });
   if ($("resend")) $("resend").onclick = () => act("resend", {});
   if ($("jgo")) $("jgo").onclick = async () => {
