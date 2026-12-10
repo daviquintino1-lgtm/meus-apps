@@ -39,7 +39,7 @@ async function load() {
       <div class="when">📅 ${esc(fmt(t.date))}${role === "motorista" ? " · 6h30" : role === "equipe" ? " · 7h" : ""}</div>
       <div class="s">📍 ${esc(t.address)} · <a href="${maps(t.address)}" target="_blank">abrir no mapa</a></div>
       ${t.materials ? `<table class="mat">${t.materials.map((m) => `<tr><td>${esc(m.item)}</td><td>${esc(m.qty)} ${esc(m.unit)}</td></tr>`).join("")}</table>`
-        : `<div class="s" style="white-space:pre-line;margin-top:8px">${esc(t.text.split("\n").slice(1).join("\n"))}</div>`}
+        : `<div class="s" style="white-space:pre-line;margin-top:8px">${esc(t.text.split("\n").slice(1).filter((x) => !/^Endereço:/.test(x)).join("\n"))}</div>`}
       ${t.answered ? "" : `<div class="acts">${t.buttons.map((b) => `<button class="${/✅/.test(b) ? "ok" : "no"}" data-m="${esc(t.msgId)}" data-a="${esc(b)}">${esc(b)}</button>`).join("")}</div>`}
     </div>`;
   $("list").innerHTML = (pend.length ? pend.map(one).join("") : `<div class="card empty">✅ Nada pendente agora.<br>Quando uma obra for marcada, ela aparece aqui.</div>`)
