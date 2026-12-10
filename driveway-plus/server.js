@@ -423,11 +423,33 @@ function retellWebhook(u, b, res) {
   if (!RETELL_SECRET || s.length !== RETELL_SECRET.length || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(RETELL_SECRET)))
     return json(res, 401, { error: "senha" });
   if (b.event !== "call_analyzed") return json(res, 200, { ok: true, ignored: b.event || "?" });
-  const c = b.call || {};
+  const l = importRetellCall(b.call || {});
+  return json(res, 200, l ? { ok: true, id: l.id } : { ok: true, dup: true });
+}
+// Quando o servidor grátis está dormindo, o aviso do Retell pode se perder: ao acordar, busca as últimas ligações direto no Retell.
+async function retellBackfill() {
+  const key = process.env.RETELL_API_KEY;
+  if (!key) return;
+  try {
+    const r = await fetch("https://api.retellai.com/v2/list-calls", { method: "POST", signal: AbortSignal.timeout(15000),
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify({ sort_order: "descending", limit: 20 }) });
+    if (!r.ok) return console.error("retell list-calls", r.status, (await r.text()).slice(0, 200));
+    const calls = await r.json();
+    const list = Array.isArray(calls) ? calls : (calls.calls || []);
+    let n = 0;
+    for (const c of list.reverse()) {
+      if (!c.call_analysis || (c.start_timestamp && now() - c.start_timestamp > 3 * DAY)) continue;
+      if (importRetellCall(c)) n++;
+    }
+    if (n) console.log("ligações recuperadas do Retell:", n);
+  } catch (e) { console.error("retell backfill", e.message); }
+}
+function importRetellCall(c) {
   const callId = String(c.call_id || "");
-  if (callId && (retellSeen.has(callId) || S.leads.some((l) => l.callId === callId))) return json(res, 200, { ok: true, dup: true });
+  if (callId && (retellSeen.has(callId) || S.leads.some((l) => l.callId === callId))) return null;
   if (callId) retellSeen.add(callId);
-  const a = (c.call_analysis && c.call_analysis.custom_analysis_data) || {};
+  const a = { ...((c.call_analysis && c.call_analysis.custom_analysis_data) || {}) };
+  for (const k of Object.keys(a)) if (typeof a[k] === "string" && /^(n\/?a|none|null|unknown|not (provided|given|asked)|-)?$/i.test(a[k].trim())) a[k] = "";
   const yes = (v) => v === true || /^(true|yes|sim)$/i.test(String(v));
   const tr = Array.isArray(c.transcript_object) ? c.transcript_object.map((t) => ({ who: t.role === "agent" ? "ia" : "cliente", text: String(t.content || "").slice(0, 300) })) : [];
   const parts = [a.condition && "Condição: " + a.condition, a.timeline && "Prazo: " + a.timeline,
@@ -437,7 +459,7 @@ function retellWebhook(u, b, res) {
     phone: String(c.from_number || a.phone || ""), notes: parts.join(" · ").slice(0, 900),
     callback: yes(a.wants_callback) || !a.address, callReason: String(a.callback_reason || (!a.address ? "ligação sem endereço" : "")).slice(0, 60), smsOk: yes(a.sms_ok) });
   l.callId = callId; l.transcript = tr.slice(0, 80);
-  return json(res, 200, { ok: true, id: l.id });
+  return l;
 }
 
 // ---------- Guardar os dados (Supabase), para não sumir quando o servidor reinicia ----------
@@ -618,6 +640,7 @@ const server = http.createServer(async (req, res) => {
         else if (act === "followup") followUp(l);
         else if (act === "close") closeDeal(l, /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : null);
         else if (act === "lost") { if (l.status !== "fechado") l.status = "perdido"; }
+        else if (act === "called") { l.callback = false; l.calledAt = now(); }
         push(); return json(res, 200, view(true).leads.find((x) => x.id === l.id));
       }
       if ((m = p.match(/^\/api\/messages\/(\w+)\/answer$/))) {
@@ -645,5 +668,5 @@ const server = http.createServer(async (req, res) => {
     });
   } catch (e) { console.error(e); if (!res.headersSent) json(res, 500, { error: "erro" }); else res.end(); }
 });
-if (require.main === module) loadSaved().finally(() => { ensureOwnerPhone(); }).finally(() => server.listen(PORT, () => console.log("Driveway Plus demo na porta " + PORT + (DB ? " (dados guardados no Supabase)" : ""))));
+if (require.main === module) loadSaved().finally(() => { ensureOwnerPhone(); retellBackfill(); setInterval(retellBackfill, 3 * 60 * 1000); }).finally(() => server.listen(PORT, () => console.log("Driveway Plus demo na porta " + PORT + (DB ? " (dados guardados no Supabase)" : ""))));
 module.exports = { estimate, polygonSqft, rectAround, cleanPolygon, server };

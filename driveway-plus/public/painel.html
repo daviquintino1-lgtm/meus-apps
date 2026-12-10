@@ -415,12 +415,19 @@ function side() {
   $("side").innerHTML = `<div class="row"><h2>${esc(l.name)}</h2><button class="mini ghost" id="x">✕</button></div>
     <div class="s">${esc(l.address)}</div>
     <div class="s">${l.phone ? esc(l.phone) + " · " : ""}${ago(l.createdAt)} · ${esc(st)}</div>
-    ${l.callback ? `<div class="s" style="margin-top:6px;color:#c0392b;font-weight:700">📞 Ligar de volta${l.callReason ? " — " + esc(l.callReason) : ""}${l.phone ? " · " + esc(l.phone) : ""}</div>` : ""}
+    ${l.callback ? `<div class="note-box" style="border-color:#e67e22;background:#fff4e8;margin-top:8px">
+      <div style="font-weight:800;color:#c0392b;font-size:17px">📞 Ligar de volta para o cliente</div>
+      <div class="s" style="margin:4px 0 8px">${l.callReason ? esc(l.callReason) : "O cliente pediu retorno."}</div>
+      ${l.phone && /\d{7}/.test(l.phone.replace(/\D/g, "")) ? `<a class="btn primary" href="tel:${esc(l.phone.replace(/[^\d+]/g, ""))}">📞 Ligar: ${esc(l.phone)}</a>` : ""}
+      ${edit ? `<button id="called" style="margin-left:6px">✅ Já liguei</button>` : ""}
+      ${!l.address ? `<div class="s" style="margin-top:8px">Sem endereço ainda: o orçamento aparece depois que você pegar o endereço na ligação.</div>` : ""}
+    </div>` : ""}
     ${l.notes ? `<div class="s" style="margin-top:6px">“${esc(l.notes)}”</div>` : ""}
     ${l.transcript && l.transcript.length ? `<details style="margin-top:6px"><summary class="s" style="cursor:pointer">🎧 Conversa com a atendente IA (${l.transcript.length} falas)</summary><div class="s" style="max-height:220px;overflow:auto">${l.transcript.map((t) => `<div><b>${t.who === "ia" ? "Sky" : "Cliente"}:</b> ${esc(t.text)}</div>`).join("")}</div></details>` : ""}
     ${l.status === "enviado" ? `<div class="note-box">📤 Enviado ${l.daysSinceSent ? "há " + l.daysSinceSent + " dia(s)" : "hoje"}${(l.followups || []).length ? ` · 🔁 ${(l.followups || []).length} follow-up(s) automático(s) já enviados` : " · ainda sem follow-up"}</div>` : ""}
     ${job ? `<div class="note-box">${job.date ? `📅 Obra marcada: <b>${fmtDate(job.date)}</b>` : "📅 <b>Obra sem data.</b> Escolha o dia: só depois disso o time e o cliente são avisados."}
       ${edit && job.status !== "concluída" ? `<div class="row" style="margin-top:8px"><input id="jd" type="date" min="${tomorrow}" value="${job.date || ""}" style="flex:1"><button class="primary" id="jgo">${job.date ? "Mudar data" : "Marcar e avisar o time"}</button></div>` : ""}</div>` : ""}
+    ${l.callback && !l.address ? `<div style="display:none">` : ""}
     <label for="svc">Serviço</label><select id="svc" ${edit ? "" : "disabled"}>${opts}</select>
     <label for="sq">${qtyLabel}</label><input id="sq" type="number" min="1" inputmode="numeric" value="${e.area}" ${edit ? "" : "disabled"}>
     ${e.kind !== "slab" ? `<div class="s">O desenho no satélite não mede ${e.kind === "pit" ? "fire pit" : "a face da parede"}: digite o valor acima.</div>` : ""}
@@ -444,6 +451,7 @@ function side() {
       ${edit && l.status !== "fechado" && l.status !== "perdido" ? `<button class="ghost" id="lost">Perdido</button>` : ""}
       <a class="btn ghost" href="orcamento.html?id=${encodeURIComponent(l.id)}" target="_blank">Ver orçamento</a>
     </div>
+    ${l.callback && !l.address ? `</div>` : ""}
     ${e.src ? `<div class="s" style="margin-top:10px">Preço de mercado: ${esc(e.src)}. Material e mão de obra: preços da Geórgia de 2026 + estimativas. Troque pelos números reais da empresa quando tiver.</div>` : ""}`;
   const act = (path, data) => api(`/api/leads/${l.id}/${path}`, data).catch(fail);
   $("x").onclick = closeLead;
@@ -457,6 +465,7 @@ function side() {
     toast(`⏩ Passaram 3 dias sem resposta: o follow-up automático foi para o WhatsApp de ${l.name.split(" ")[0]}`);
   };
   if ($("lost")) $("lost").onclick = () => act("lost", {});
+  if ($("called")) $("called").onclick = () => act("called", {});
   if ($("jgo")) $("jgo").onclick = async () => {
     const d = $("jd").value;
     if (!d) { $("jd").focus(); toast("Escolha o dia da obra primeiro"); return; }
