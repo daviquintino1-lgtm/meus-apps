@@ -35,7 +35,15 @@ td{padding:9px 0;border-bottom:1px solid #f0eee9}td.r,th.r{text-align:right}
     <td class="r">${e.area} ${unit}</td><td class="r">${moneyU(e.unitPrice)}</td><td class="r">${money(e.listPrice || e.price)}</td></tr>${e.discount ? `<tr><td>Discount</td><td></td><td></td><td class="r">−${money(e.discount)}</td></tr>` : ""}</table>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px"><span class="mut">Total</span><span class="tot">${money(e.price)}</span></div>
     <p class="mut" style="font-size:13px;margin-top:18px">${e.kind === "slab" ? "Area measured from satellite imagery; final" : "Final"} measurement confirmed on site before work begins. Estimate valid until ${valid.toLocaleDateString("en-US")}.</p>
+    <div id="acc" style="margin-top:18px"></div>
     <p class="mut" style="font-size:12px">Demonstration estimate with sample prices.</p>`;
+  const t = new URLSearchParams(location.search).get("t");
+  const acc = document.getElementById("acc");
+  const show = (st) => { acc.innerHTML = st === "fechado" ? `<div style="background:#e8f5ec;color:#1e6b3f;padding:14px;border-radius:10px;font-weight:700;text-align:center">✅ Estimate accepted. We'll text you the installation date soon.</div>`
+    : st === "enviado" && t ? `<button id="accbtn" style="width:100%;background:#2e8b57;color:#fff;font-size:18px;padding:16px;border:0;border-radius:10px;font-weight:700">✅ Accept estimate</button>` : ""; 
+    const bt = document.getElementById("accbtn");
+    if (bt) bt.onclick = async () => { bt.disabled = true; try { const r = await api("/api/estimate/" + encodeURIComponent(id) + "/accept", { t }); show(r.status); } catch (e) { bt.disabled = false; bt.textContent = "Try again"; } }; };
+  show(l.status);
 })();
 </script>
 </body></html>

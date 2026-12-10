@@ -320,23 +320,34 @@ function sendEstimate(l, resend) {
   if (resend ? l.status !== "enviado" : (l.status !== "novo" && l.status !== "orcado")) return false;   // já enviado, fechado ou perdido
   if (!(l.estimate.area > 0) || !(l.estimate.price > 0)) return false;                                   // sem medida não sai orçamento
   l.status = "enviado"; l.sentAt = now(); l.followups = [];
-  const link = `${S.base}/orcamento.html?id=${l.id}`;
+  const link = `${S.base}/orcamento.html?id=${l.id}&t=${l.tok}`;
   msg("cliente:" + l.id, `Hi ${l.name.split(" ")[0]}, ${resend ? "here is your updated estimate" : "your estimate is ready"}: ${l.estimate.label}, ${l.estimate.area} ${l.estimate.unitLabel === "un" ? "unit(s)" : l.estimate.unitLabel.replace("de face", "of wall face")} — ${money(l.estimate.price)}${l.estimate.discount ? ` (includes a ${money(l.estimate.discount)} discount)` : ""}.\nSee the details here: ${link}\nReply YES to schedule.`, { leadId: l.id, buttons: ["YES, schedule it"], link });
   toOwner(`📤 Orçamento enviado para ${l.name} (${money(l.estimate.price)}). Se ele não responder, eu faço o follow-up.`);
   return true;
 }
 
-function followUp(l) {
+function followUp(l, simulate = true) {
   if (l.status !== "enviado") return;
-  l.sentAt = (l.sentAt || now()) - 3 * DAY;                 // demo: "passam 3 dias"
+  if (simulate) l.sentAt = (l.sentAt || now()) - 3 * DAY;   // botão "+3 dias": simula que passaram 3 dias
   const days = Math.round((now() - l.sentAt) / DAY);
-  l.followups = l.followups || []; l.followups.push(now());
+  l.followups = l.followups || []; l.followups.push(now()); l.lastFollowAt = now();
   msg("cliente:" + l.id, `Hi ${l.name.split(" ")[0]}, just checking in on your ${l.estimate.label.toLowerCase()} estimate (${money(l.estimate.price)}). Any questions? We have openings next week.`, { leadId: l.id, buttons: ["YES, schedule it"] });
   toOwner(`🔁 Follow-up automático enviado para ${l.name} (${days} dias sem resposta).`);
 }
 
+// Follow-up automático: a cada 3 dias sem resposta (até 3 vezes). Roda a cada 10 min e ao acordar.
+function autoFollowUps() {
+  let n = 0;
+  for (const l of S.leads) {
+    if (l.status !== "enviado" || (l.followups || []).length >= 3) continue;
+    if (now() - (l.lastFollowAt || l.sentAt || now()) >= 3 * DAY) { followUp(l, false); n++; }
+  }
+  if (n) push();
+}
+
 function closeDeal(l, date) {
   if (l.status !== "enviado" && l.status !== "orcado") return;
+  if (!(l.estimate.area > 0)) return;                        // sem medida não vira obra
   if (S.jobs.some((j) => j.leadId === l.id)) return;       // nunca duas obras para o mesmo cliente
   l.status = "fechado"; l.closedAt = now();
   const job = { id: id(), leadId: l.id, date: null, status: "a agendar", confirmations: {}, createdAt: now() };
@@ -527,7 +538,22 @@ function twilioIncoming(req, res) {
     if (!twilioSignatureOk(req, params)) { res.writeHead(403); return res.end(); }
     const from = String(params.From || "").replace(/\D/g, "").slice(-10);
     const owner = S.team.find((m) => m.role === "dono" && m.phone && m.phone.replace(/\D/g, "").slice(-10) === from);
-    if (!owner) return xml("");                     // por enquanto só o dono conversa com o sistema
+    if (!owner) {                                    // cliente respondendo o orçamento
+      const lead = S.leads.filter((l) => l.phone && l.phone.replace(/\D/g, "").slice(-10) === from && (l.status === "enviado" || l.status === "fechado"))
+        .sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0))[0];
+      if (!lead) return xml("");
+      const txt = String(params.Body || "").trim();
+      if (/^(stop|unsubscribe|cancel|parar|pare)\b/i.test(txt)) { lead.smsOk = null; lead.optOut = now(); push(); return xml(""); }
+      const first = lead.name.split(" ")[0];
+      if (lead.status === "enviado" && /^(yes|yeah|yep|y|ok|okay|sure|sim|si|sí|schedule|agendar|confirm)/i.test(txt)) {
+        msg("cliente:" + lead.id, txt, { mine: true });
+        closeDeal(lead); push();
+        return xml(`Great, ${first}! Your project is confirmed ✅ We'll text you the installation date soon.`);
+      }
+      msg("cliente:" + lead.id, txt, { mine: true });
+      toOwner(`💬 ${lead.name} respondeu no WhatsApp: "${txt.slice(0, 200)}"`, { urgent: true }); push();
+      return xml(`Thanks, ${first}! Someone from our team will get back to you shortly.`);
+    }
     const body = String(params.Body || "").trim().toLowerCase();
     if (/^(resumo|atualizar|update|1|📊)/.test(body)) return xml(dailySummary());
     return xml("Oi! Mande *resumo* para ver o resumo do dia (leads, orçamentos, fechados e obras).");
@@ -642,7 +668,7 @@ const server = http.createServer(async (req, res) => {
     if ((m = p.match(/^\/api\/estimate\/(\w+)$/))) {           // só o que o cliente precisa ver (nada de custo ou lucro)
       const l = S.leads.find((x) => x.id === m[1]); if (!l) return json(res, 404, {});
       const e = l.estimate;
-      return json(res, 200, { id: l.id, name: l.name, address: l.address, sentAt: l.sentAt, createdAt: l.createdAt,
+      return json(res, 200, { id: l.id, name: l.name, address: l.address, sentAt: l.sentAt, createdAt: l.createdAt, status: l.status,
         estimate: { label: e.label, kind: e.kind, unitLabel: e.unitLabel, thickness: e.thickness, area: e.area, unitPrice: e.unitPrice, price: e.price, listPrice: e.listPrice, discount: e.discount } });
     }
     if (p === "/api/messages") {
@@ -658,6 +684,12 @@ const server = http.createServer(async (req, res) => {
       if (b === null) return json(res, 413, { error: "grande demais" });
       if (isRetell) return retellWebhook(u, b, res);
       if (typeof b !== "object" || Array.isArray(b)) return json(res, 400, { error: "formato" });
+      if ((m = p.match(/^\/api\/estimate\/(\w+)\/accept$/))) {   // cliente aceita pelo link do orçamento
+        const l = S.leads.find((x) => x.id === m[1]);
+        if (!l || !canSee("cliente:" + l.id, b.t, false)) return json(res, 401, { error: "link" });
+        if (l.status === "enviado") { closeDeal(l); push(); }
+        return json(res, 200, { status: l.status });
+      }
       if (p === "/api/call/geo") {           // atendente de IA: confere se o endereço existe no mapa
         if (!admin && tooMany(req, "callgeo", 20)) return json(res, 429, { error: "devagar" });
         const g = await geocode(String(b.address || "").slice(0, 200));
@@ -767,5 +799,5 @@ const server = http.createServer(async (req, res) => {
     });
   } catch (e) { console.error(e); if (!res.headersSent) json(res, 500, { error: "erro" }); else res.end(); }
 });
-if (require.main === module) loadSaved().finally(() => { ensureOwnerPhone(); retellBackfill(); setInterval(retellBackfill, 3 * 60 * 1000); }).finally(() => server.listen(PORT, () => console.log("Driveway Plus demo na porta " + PORT + (DB ? " (dados guardados no Supabase)" : ""))));
+if (require.main === module) loadSaved().finally(() => { ensureOwnerPhone(); retellBackfill(); setInterval(retellBackfill, 3 * 60 * 1000); autoFollowUps(); setInterval(autoFollowUps, 10 * 60 * 1000); }).finally(() => server.listen(PORT, () => console.log("Driveway Plus demo na porta " + PORT + (DB ? " (dados guardados no Supabase)" : ""))));
 module.exports = { estimate, polygonSqft, rectAround, cleanPolygon, server };
