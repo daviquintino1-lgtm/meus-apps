@@ -100,7 +100,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
   <div class="row"><h2 style="margin:0">Novo lead por telefone</h2><button class="mini ghost" id="nlx">✕</button></div>
   <label for="nl_name">Nome do cliente</label><input id="nl_name" autocomplete="off">
   <label for="nl_phone">Telefone</label><input id="nl_phone" type="tel" autocomplete="off" placeholder="(404) 555-0123">
-  <label for="nl_addr">Endereço completo (com número)</label><input id="nl_addr" autocomplete="off" placeholder="123 Main St, Marietta, GA 30060">
+  <label for="nl_addr">Número e rua</label><input id="nl_addr" autocomplete="off" placeholder="221 Amicalola Way">
+  <div style="display:grid;grid-template-columns:1fr 110px;gap:10px"><div><label for="nl_city">Cidade</label><input id="nl_city" autocomplete="off" placeholder="Jonesboro"></div><div><label for="nl_zip">ZIP</label><input id="nl_zip" inputmode="numeric" maxlength="5" placeholder="30236"></div></div>
   <label for="nl_svc">Serviço</label><select id="nl_svc"></select>
   <label for="nl_sq">Tamanho aproximado em sq ft <span class="mut" style="font-weight:400">(opcional)</span></label><input id="nl_sq" type="number" min="1" inputmode="numeric" placeholder="Deixe vazio que eu meço pelo satélite">
   <label for="nl_notes">Observação <span class="mut" style="font-weight:400">(opcional)</span></label><input id="nl_notes" autocomplete="off" placeholder="Quer trocar o driveway rachado">
@@ -222,18 +223,19 @@ function closeNew() { $("ovnew").classList.remove("on"); }
 $("newlead").onclick = () => {
   if (!S) return;
   $("nl_svc").innerHTML = Object.entries(S.services).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
-  ["nl_name", "nl_phone", "nl_addr", "nl_sq", "nl_notes"].forEach((i) => ($(i).value = ""));
+  ["nl_name", "nl_phone", "nl_addr", "nl_city", "nl_zip", "nl_sq", "nl_notes"].forEach((i) => ($(i).value = ""));
   $("nl_err").textContent = ""; $("nl_go").disabled = false; $("nl_go").textContent = "Cadastrar e abrir no satélite";
   $("ovnew").classList.add("on"); setTimeout(() => $("nl_name").focus(), 50);
 };
 $("nlx").onclick = closeNew;
 $("ovnew").onclick = (e) => { if (e.target === $("ovnew")) closeNew(); };
-["nl_name", "nl_addr"].forEach((i) => $(i).addEventListener("input", () => ($("nl_err").textContent = "")));
+["nl_name", "nl_addr", "nl_city", "nl_zip"].forEach((i) => $(i).addEventListener("input", () => ($("nl_err").textContent = "")));
 $("nl_go").onclick = async () => {
-  const d = { name: $("nl_name").value.trim(), phone: $("nl_phone").value.trim(), address: $("nl_addr").value.trim(),
+  const d = { name: $("nl_name").value.trim(), phone: $("nl_phone").value.trim(), address: [$("nl_addr").value.trim(), $("nl_city").value.trim(), ("GA " + $("nl_zip").value.trim()).trim()].filter(Boolean).join(", "),
     service: $("nl_svc").value, sqft: $("nl_sq").value, notes: $("nl_notes").value.trim(), source: "Telefone" };
   if (!d.name) return ($("nl_err").textContent = "Escreva o nome do cliente.");
-  if (!/\d/.test(d.address) || d.address.length < 8) return ($("nl_err").textContent = "Escreva o endereço completo, com o número da casa.");
+  if (!/^\d+\s+\S/.test($("nl_addr").value.trim())) return ($("nl_err").textContent = "Escreva o número da casa e a rua.");
+  if ($("nl_city").value.trim().length < 2) return ($("nl_err").textContent = "Escreva a cidade.");
   $("nl_go").disabled = true; $("nl_go").textContent = "Cadastrando…";
   try {
     const r = await api("/api/leads", d);

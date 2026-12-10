@@ -48,6 +48,7 @@ main > .hero > .wrap{height:auto}
 .request .consent{display:flex;gap:10px;align-items:flex-start;margin-top:16px;font-size:14px;color:var(--p-muted);font-weight:400}
 .request .consent input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--p-ink)}
 .request .btn{width:100%;justify-content:center;margin-top:18px;min-height:52px}
+.request .two{display:grid;grid-template-columns:1fr 112px;gap:12px}
 .field__error,.form-error{color:#b42318;font-size:14px;margin:6px 0 0}
 .form-error:empty{display:none}
 .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gutter,24px);counter-reset:s;list-style:none;padding:0;margin:0}
@@ -72,7 +73,7 @@ main > .section > .wrap{height:auto !important}
  .request{padding:18px}.request h2{display:none}.request > #form > p.muted{display:none}
  .request .field{margin-top:10px}.request .field:first-of-type{margin-top:0}
  .request input:not([type=checkbox]),.request select{padding:10px 12px}
- .request textarea{min-height:44px;height:44px}.site-head .btn{display:none}.site-head .wrap{min-height:52px}.request label{margin-bottom:4px}.request .consent{font-size:13px;margin-top:10px}.request .btn{margin-top:12px}}
+ .request .notes{display:none}.site-head .btn{display:none}.site-head .wrap{min-height:52px}.request label{margin-bottom:4px}.request .consent{font-size:13px;margin-top:10px}.request .btn{margin-top:12px}}
 @media (max-width:420px){.site-head .btn{padding-inline:14px;font-size:15px}.brandline{font-size:19px}}
 @media (max-width:820px){.steps,.trades{grid-template-columns:1fr}main > .hero{min-height:0;display:block !important;max-height:none !important;overflow:visible}main > .hero > .wrap,.hero-text.hero-split{display:block !important;height:auto !important;max-height:none !important}.hero-split > .hero-visual{margin-top:32px;height:auto !important;max-height:none !important}}
 </style>
@@ -112,12 +113,18 @@ main > .section > .wrap{height:auto !important}
               <div class="field"><label for="phone">Mobile number</label>
                 <input id="phone" type="tel" autocomplete="tel" inputmode="tel" aria-describedby="phone-err">
                 <p class="field__error" id="phone-err" hidden>Write a mobile number we can text, like 404 555 0123.</p></div>
-              <div class="field"><label for="address">Address of the job</label>
-                <input id="address" autocomplete="street-address" required aria-describedby="address-err">
-                <p class="field__error" id="address-err" hidden>Write the street address with the house number.</p></div>
+              <div class="field"><label for="address">Street address of the job</label>
+                <input id="address" autocomplete="address-line1" required aria-describedby="address-err" placeholder="221 Amicalola Way">
+                <p class="field__error" id="address-err" hidden>Write the house number and the street.</p></div>
+              <div class="field two"><div><label for="city">City</label>
+                <input id="city" autocomplete="address-level2" required aria-describedby="city-err" placeholder="Jonesboro">
+                <p class="field__error" id="city-err" hidden>Write the city.</p></div>
+                <div><label for="zip">ZIP code</label>
+                <input id="zip" autocomplete="postal-code" inputmode="numeric" maxlength="5" required aria-describedby="zip-err" placeholder="30236">
+                <p class="field__error" id="zip-err" hidden>Five digits.</p></div></div>
               <div class="field"><label for="service">Project</label>
                 <select id="service"></select></div>
-              <div class="field"><label for="notes">Anything we should know <span class="muted">(optional)</span></label>
+              <div class="field notes"><label for="notes">Anything we should know <span class="muted">(optional)</span></label>
                 <textarea id="notes" placeholder="Old concrete to remove, steep slope, gate width…"></textarea></div>
               <label class="consent"><input id="sms" type="checkbox" checked> Text me my estimate and updates at this number. Message and data rates may apply. Reply STOP to opt out.</label>
               <p class="form-error" id="err" role="status"></p>
@@ -173,16 +180,18 @@ const $ = (i) => document.getElementById(i);
 const OPTS = [["Driveway 4in","Concrete driveway"],["Driveway 6in","Heavy-duty driveway (6 inch)"],["Patio 4in","Patio"],["Walkway","Walkway"],["Stamped Concrete","Stamped concrete"],["Retaining Wall","Retaining wall"],["Fire Pit","Fire pit"]];
 OPTS.forEach(([v, t]) => $("service").add(new Option(t, v)));
 const flag = (i, on) => { $(i + "-err").hidden = !on; $(i).setAttribute("aria-invalid", on ? "true" : "false"); };
-["name", "phone", "address"].forEach((i) => $(i).addEventListener("input", () => { flag(i, false); $("err").textContent = ""; }));
+["name", "phone", "address", "city", "zip"].forEach((i) => $(i).addEventListener("input", () => { flag(i, false); $("err").textContent = ""; }));
 $("request").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const d = { name: $("name").value.trim(), phone: $("phone").value.trim(), address: $("address").value.trim(),
+  const d = { name: $("name").value.trim(), phone: $("phone").value.trim(), address: [$("address").value.trim(), $("city").value.trim(), "GA " + $("zip").value.trim()].join(", "),
     service: $("service").value, notes: $("notes").value.trim(), smsOk: $("sms").checked };
   const bad = [];
   if (!d.name) bad.push("name");
   if (d.phone && d.phone.replace(/\D/g, "").length < 10) bad.push("phone");
-  if (!/\d/.test(d.address) || d.address.length < 6) bad.push("address");
-  ["name", "phone", "address"].forEach((i) => flag(i, bad.includes(i)));
+  if (!/^\d+\s+\S/.test($("address").value.trim())) bad.push("address");
+  if ($("city").value.trim().length < 2) bad.push("city");
+  if (!/^\d{5}$/.test($("zip").value.trim())) bad.push("zip");
+  ["name", "phone", "address", "city", "zip"].forEach((i) => flag(i, bad.includes(i)));
   if (bad.length) { $(bad[0]).focus(); return; }
   $("go").disabled = true; $("golabel").textContent = "Sending…";
   try {
