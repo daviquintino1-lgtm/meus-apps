@@ -425,6 +425,23 @@ function saveSoon() {
     saving = false; if (again) { again = false; saveSoon(); }
   }, 1500);
 }
+// Número do dono vindo do Render (OWNER_PHONE): o dono recebe os avisos no WhatsApp de verdade.
+function ensureOwnerPhone() {
+  const ph = String(process.env.OWNER_PHONE || "").trim();
+  if (!ph) return;
+  let o = S.team.find((m) => m.role === "dono" && m.phone === ph);
+  if (!o) {
+    o = S.team.find((m) => m.role === "dono" && m.demo && !m.phone);
+    if (o) { o.phone = ph; o.name = process.env.OWNER_NAME || "Davi"; }
+    else { o = { id: id(), tok: tok(), name: process.env.OWNER_NAME || "Davi", role: "dono", phone: ph, joinedAt: now() }; S.team.push(o); }
+  }
+  if (S.ownerTested !== ph && TW.sid && TW.from) {
+    S.ownerTested = ph;
+    msg("membro:" + o.id, "✅ Teste do Driveway Plus: o WhatsApp de verdade está funcionando! A partir de agora, os avisos do dono chegam aqui.");
+    push();
+  }
+}
+
 async function loadSaved() {
   if (!DB) return;
   try {
@@ -591,5 +608,5 @@ const server = http.createServer(async (req, res) => {
     });
   } catch (e) { console.error(e); if (!res.headersSent) json(res, 500, { error: "erro" }); else res.end(); }
 });
-if (require.main === module) loadSaved().finally(() => server.listen(PORT, () => console.log("Driveway Plus demo na porta " + PORT + (DB ? " (dados guardados no Supabase)" : ""))));
+if (require.main === module) loadSaved().finally(() => { ensureOwnerPhone(); }).finally(() => server.listen(PORT, () => console.log("Driveway Plus demo na porta " + PORT + (DB ? " (dados guardados no Supabase)" : ""))));
 module.exports = { estimate, polygonSqft, rectAround, cleanPolygon, server };
