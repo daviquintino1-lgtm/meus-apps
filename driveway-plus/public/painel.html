@@ -33,6 +33,12 @@ body{font-size:16px}
 @media(max-width:700px){.qr{display:none}.top{flex-wrap:wrap}.grid{padding:10px}}
 .ov{position:fixed;inset:0;background:rgba(10,15,30,.55);display:none;z-index:1000;align-items:center;justify-content:center;padding:16px}
 .ov.on{display:flex}
+.dlg{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.backbar{grid-column:1/-1;position:sticky;top:0;z-index:700;background:#1f2328;color:#fff;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px 14px 0 0}
+.backbar button{background:#f5b800;color:#111;border:0;border-radius:6px;font:inherit;font-weight:700;font-size:16px;padding:10px 14px}
+.backbar span{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.locked{overflow:hidden;position:fixed;left:0;right:0;width:100%}
+@media(max-width:900px){.ov{padding:0!important}.dlg{width:100%!important;height:100%!important;max-height:none!important;border-radius:0!important}.backbar{border-radius:0}#map{border-radius:0!important}}
 .dlg{background:#fff;border-radius:14px;width:min(1100px,100%);max-height:94vh;overflow:auto;display:grid;grid-template-columns:1.35fr 1fr}
 @media(max-width:900px){.dlg{grid-template-columns:1fr}}
 #map{min-height:460px;height:100%;border-radius:14px 0 0 14px}
@@ -102,6 +108,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
 </div></div>
 
 <div class="ov" id="ov"><div class="dlg">
+  <div class="backbar"><button type="button" id="back">‹ Voltar</button><span id="backname"></span></div>
   <div style="position:relative"><div id="map"></div>
     <div id="sview"></div>
     <div class="tabs"><button id="tAir" class="on">🛰 De cima</button><button id="tStreet">🚶 Da rua</button></div>
@@ -203,6 +210,7 @@ document.addEventListener("click", async (e) => {
   } catch (err) { fail(err); refresh(); return; }
   if (op) openLead(op.dataset.open);
 });
+$("back").onclick = () => closeLead();
 $("reset").onclick = async () => { if (!confirm("Apagar tudo e recomeçar a demonstração?")) return;
   closeLead(); seen.clear(); first = true; try { await api("/api/reset", {}); } catch (e) { fail(e); } };
 $("ov").onclick = (e) => { if (e.target === $("ov")) closeLead(); };
@@ -291,13 +299,22 @@ function setView(v) {
 }
 $("tAir").onclick = () => setView("air");
 $("tStreet").onclick = () => setView("street");
+let lockY = 0;
+function lockPage(on) {
+  if (on && !document.body.classList.contains("locked")) { lockY = scrollY; document.body.style.top = -lockY + "px"; document.body.classList.add("locked"); }
+  if (!on && document.body.classList.contains("locked")) { document.body.classList.remove("locked"); document.body.style.top = ""; scrollTo(0, lockY); }
+}
+addEventListener("popstate", () => { if (openId) closeLead(true); });
 async function openLead(id) {
+  if (!openId) try { history.pushState({ lead: id }, ""); } catch (e) {}
+  lockPage(true); { const l0 = S && S.leads.find((x) => x.id === id); $("backname").textContent = l0 ? l0.name : ""; }
   openId = id; setView("air"); centeredFor = null; mapReady = false; drawnKey = ""; editPts = null; select(-1); $("ov").classList.add("on");
   if (!map) await makeMap();
   clearPoly(); if (pin) { map.removeLayer(pin); pin = null; }
   setTimeout(() => { map.invalidateSize(); mapReady = true; side(); }, 80);
 }
-function closeLead() { openId = null; mapReady = false; $("ov").classList.remove("on"); stopDraw(); select(-1); }
+function closeLead(fromBack) { if (openId && !fromBack) try { if (history.state && history.state.lead) history.back(); } catch (e) {}
+  lockPage(false); openId = null; mapReady = false; $("ov").classList.remove("on"); stopDraw(); select(-1); }
 
 function feet(a, b) { const R = 6371008.8, la = (a[0] + b[0]) / 2 * Math.PI / 180;
   const dx = (b[1] - a[1]) * Math.PI / 180 * R * Math.cos(la), dy = (b[0] - a[0]) * Math.PI / 180 * R; return Math.hypot(dx, dy) * 3.28084; }
@@ -462,12 +479,12 @@ function side() {
       ${l.status === "novo" ? `<span class="pill warn">Procurando a casa… o botão de enviar aparece em seguida</span>` : ""}
       ${edit && l.status === "enviado" ? `<button class="primary" id="close">Cliente aceitou — fechou</button><button id="fu2">Simular 3 dias sem resposta</button>` : ""}
       ${edit && l.status !== "fechado" && l.status !== "perdido" ? `<button class="ghost" id="lost">Perdido</button>` : ""}
-      <a class="btn ghost" href="orcamento.html?id=${encodeURIComponent(l.id)}" target="_blank">Ver orçamento</a>
+      <a class="btn ghost" href="orcamento.html?id=${encodeURIComponent(l.id)}">Ver orçamento</a>
     </div>
     ${l.callback && !l.address ? `</div>` : ""}
     ${e.src ? `<div class="s" style="margin-top:10px">Preço de mercado: ${esc(e.src)}. Material e mão de obra: preços da Geórgia de 2026 + estimativas. Troque pelos números reais da empresa quando tiver.</div>` : ""}`;
   const act = (path, data) => api(`/api/leads/${l.id}/${path}`, data).catch(fail);
-  $("x").onclick = closeLead;
+  $("x").onclick = () => closeLead();
   $("svc").onchange = () => { act("service", { service: $("svc").value }); $("svc").blur(); };
   $("sq").onchange = () => { if (+$("sq").value > 0) act("area", { sqft: +$("sq").value }); $("sq").blur(); };
   if ($("send")) $("send").onclick = () => act("send", {}).then(() => toast("📤 Orçamento enviado ao WhatsApp do cliente"));
