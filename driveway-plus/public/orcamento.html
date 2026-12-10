@@ -1,49 +1,103 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Estimate — Driveway Plus</title><link rel="stylesheet" href="app.css">
+<!-- Driveway Plus: customer estimate, tasteskill 2.5 tokens (same brand deal as pedido.html). A document page:
+     letterhead, the line items, the total, one action (Accept estimate). Prints as a clean sheet. -->
+<html lang="en" data-type="service" data-radius="soft" data-buttons="solid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your estimate from Driveway Plus</title>
+<meta name="theme-color" content="#ecebe7">
+<meta name="robots" content="noindex">
+<meta name="site-kind" content="other">
+<meta name="page-type" content="service">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;500;600&family=Rethink+Sans:wght@400..600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit/system.css">
 <style>
-.doc{max-width:720px;margin:18px auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:26px}
-.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:3px solid var(--orange);padding-bottom:14px}
-table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px}
-th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut);border-bottom:1px solid var(--line);padding:6px 0}
-td{padding:9px 0;border-bottom:1px solid #f0eee9}td.r,th.r{text-align:right}
-.tot{font-size:26px;font-weight:800;color:var(--navy)}
-@media print{body{background:#fff}.np{display:none}.doc{border:0;margin:0}}
-</style></head>
+:root {
+  --p-bg: #ecebe7; --p-surface: #ffffff; --p-ink: #1f2328; --p-muted: #5e636b;
+  --p-accent: #f5b800; --p-accent-ink: #111111; --p-action: #1f2328; --p-action-ink: #ecebe7;
+  --font-display: "Zilla Slab", Georgia, serif;
+  --font-text: "Rethink Sans", system-ui, sans-serif;
+  --display-weight: 400; --display-tracking: -0.018em;
+}
+body{background:var(--p-bg);color:var(--p-ink);font-family:var(--font-text);margin:0}
+.sheet{max-width:760px;margin:clamp(12px,4vw,48px) auto;background:var(--p-surface);border-top:8px solid var(--p-accent);padding:clamp(20px,5vw,56px)}
+.letterhead{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.mark{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:4px;background:var(--p-accent);color:var(--p-accent-ink);font:600 19px/1 var(--font-display)}
+.who{display:flex;gap:14px;align-items:center}
+.who b{display:block;font:500 24px/1.1 var(--font-display)}
+.who span,.meta span{color:var(--p-muted);font-size:14px}
+.meta{text-align:right}
+.meta b{display:block;font:500 15px/1.4 var(--font-text)}
+h1{font:var(--display-weight) clamp(32px,5vw,48px)/1.08 var(--font-display);letter-spacing:var(--display-tracking);margin:clamp(28px,5vw,44px) 0 6px}
+.for{color:var(--p-muted);margin:0}
+table{width:100%;border-collapse:collapse;margin-top:28px;font-size:15px}
+th{text-align:left;font-weight:500;color:var(--p-muted);font-size:14px;border-bottom:2px solid var(--p-ink);padding:8px 0}
+td{padding:14px 0;border-bottom:1px solid #e2dfd8;vertical-align:top}
+td.r,th.r{text-align:right;white-space:nowrap;padding-left:14px}
+td small{display:block;color:var(--p-muted);font-size:13px;margin-top:4px;line-height:1.45}
+.total{display:flex;justify-content:space-between;align-items:baseline;margin-top:22px;padding-top:16px;border-top:2px solid var(--p-ink)}
+.total span{font-weight:500}
+.total b{font:500 clamp(36px,6vw,52px)/1 var(--font-display);letter-spacing:var(--display-tracking)}
+.terms{color:var(--p-muted);font-size:14px;margin-top:22px;line-height:1.55}
+.accept{margin-top:26px}
+.accept .btn{width:100%;justify-content:center;min-height:56px;font-size:18px}
+.accepted{background:#e7f2ea;color:#1d5c37;padding:16px 18px;border-left:6px solid #2e7d4f;font-weight:500}
+.err{color:#b42318;font-size:14px;margin:8px 0 0}
+.tools{max-width:760px;margin:0 auto clamp(24px,5vw,48px);padding:0 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:var(--p-muted);font-size:13px}
+@media (max-width:560px){.meta{text-align:left}.hide{display:none}}
+@media print{body{background:#fff}.sheet{margin:0;max-width:none;border-top-width:6px}.tools,.accept{display:none}}
+</style>
+</head>
 <body>
-<div id="doc" class="doc"><p class="mut">Loading…</p></div>
-<div class="np" style="text-align:center;margin-bottom:24px"><button class="dark" onclick="print()">Save as PDF / Print</button></div>
+<main>
+  <article id="doc" class="sheet" aria-live="polite"><p class="for">Loading your estimate…</p></article>
+</main>
+<div class="tools"><span>Sample prices for this demonstration.</span><button class="btn btn--secondary" type="button" onclick="print()">Save as PDF</button></div>
 <script src="common.js"></script>
 <script>
 (async () => {
-  const id = new URLSearchParams(location.search).get("id");
+  const q = new URLSearchParams(location.search), id = q.get("id"), t = q.get("t");
   const d = document.getElementById("doc");
   let l = null;
   try { l = await api("/api/estimate/" + encodeURIComponent(id || "")); } catch (e) {}
-  if (!l) { d.innerHTML = "<p>Estimate not found.</p>"; return; }
+  if (!l) { d.innerHTML = "<h1>We couldn't find this estimate</h1><p class='for'>Open the link from your text message again, or reply to that text and we'll resend it.</p>"; return; }
   const e = l.estimate, dt = new Date(l.sentAt || l.createdAt);
-  const unit = { "sq ft de face": "sq ft (wall face)", "un": "unit" }[e.unitLabel] || "sq ft";
-  const desc = e.kind === "wall" ? "Segmental retaining blocks and caps, compacted base, drainage gravel, perforated drain pipe and filter fabric"
-    : e.kind === "pit" ? "Concrete block fire pit with steel insert, heat-resistant adhesive and gravel base"
-    : `${e.thickness}" thick on a compacted gravel base, wire mesh and fiber reinforcement, forms, expansion joints, finishing, curing and cleanup`;
+  const unit = { "sq ft de face": "sq ft of wall face", "un": "unit" }[e.unitLabel] || "sq ft";
+  const desc = e.kind === "wall" ? "Segmental retaining blocks and caps, compacted base, drainage gravel, perforated drain pipe and filter fabric."
+    : e.kind === "pit" ? "Concrete block fire pit with steel insert, heat-resistant adhesive and gravel base."
+    : `${e.thickness} inch slab on a compacted gravel base, wire mesh and fiber reinforcement, forms, expansion joints, finishing, curing and cleanup.`;
   const valid = new Date(dt.getTime() + 30 * 86400000);
-  d.innerHTML = `<div class="hd"><div class="brand"><div class="logo">D+</div><div>Driveway Plus<br><small class="mut" style="font-weight:400">Concrete driveways · patios · walkways<br>Metro Atlanta, GA</small></div></div>
-    <div style="text-align:right"><b>ESTIMATE</b><br><span class="mut">#${esc(l.id.toUpperCase())}</span><br><span class="mut">${dt.toLocaleDateString("en-US")}</span></div></div>
-    <p style="margin-top:16px"><b>Prepared for:</b> ${esc(l.name)}<br><span class="mut">${esc(l.address)}</span></p>
-    <table><tr><th>Description</th><th class="r">Qty</th><th class="r">Price / ${unit}</th><th class="r">Total</th></tr>
-    <tr><td>${esc(e.label)}<br><span class="mut" style="font-size:13px">${desc}</span></td>
-    <td class="r">${e.area} ${unit}</td><td class="r">${moneyU(e.unitPrice)}</td><td class="r">${money(e.listPrice || e.price)}</td></tr>${e.discount ? `<tr><td>Discount</td><td></td><td></td><td class="r">−${money(e.discount)}</td></tr>` : ""}</table>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px"><span class="mut">Total</span><span class="tot">${money(e.price)}</span></div>
-    <p class="mut" style="font-size:13px;margin-top:18px">${e.kind === "slab" ? "Area measured from satellite imagery; final" : "Final"} measurement confirmed on site before work begins. Estimate valid until ${valid.toLocaleDateString("en-US")}.</p>
-    <div id="acc" style="margin-top:18px"></div>
-    <p class="mut" style="font-size:12px">Demonstration estimate with sample prices.</p>`;
-  const t = new URLSearchParams(location.search).get("t");
+  const day = (x) => x.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  d.innerHTML = `<header class="letterhead">
+      <div class="who"><span class="mark" aria-hidden="true">D+</span><div><b>Driveway Plus</b><span>Concrete contractor, metro Atlanta, GA</span></div></div>
+      <div class="meta"><b>Estimate ${esc(l.id.toUpperCase())}</b><span>${day(dt)}</span></div>
+    </header>
+    <h1>Your estimate for ${esc(String(e.label).toLowerCase())}</h1>
+    <p class="for">For ${esc(l.name)}, ${esc(l.address)}</p>
+    <table>
+      <thead><tr><th>Work</th><th class="r">Quantity</th><th class="r hide">Price per ${unit}</th><th class="r">Amount</th></tr></thead>
+      <tbody><tr><td>${esc(e.label)}<small>${desc}</small></td><td class="r">${Number(e.area).toLocaleString("en-US")} ${unit}</td><td class="r hide">${moneyU(e.unitPrice)}</td><td class="r">${money(e.listPrice || e.price)}</td></tr>
+      ${e.discount ? `<tr><td>Discount</td><td></td><td class="hide"></td><td class="r">−${money(e.discount)}</td></tr>` : ""}</tbody>
+    </table>
+    <div class="total"><span>Total</span><b>${money(e.price)}</b></div>
+    <p class="terms">${e.kind === "slab" ? "We measured the area from satellite photos. " : ""}We confirm the final measurement on site before work begins. This price holds until ${day(valid)}.</p>
+    <div class="accept" id="acc"></div>`;
   const acc = document.getElementById("acc");
-  const show = (st) => { acc.innerHTML = st === "fechado" ? `<div style="background:#e8f5ec;color:#1e6b3f;padding:14px;border-radius:10px;font-weight:700;text-align:center">✅ Estimate accepted. We'll text you the installation date soon.</div>`
-    : st === "enviado" && t ? `<button id="accbtn" style="width:100%;background:#2e8b57;color:#fff;font-size:18px;padding:16px;border:0;border-radius:10px;font-weight:700">✅ Accept estimate</button>` : ""; 
+  const show = (st) => {
+    acc.innerHTML = st === "fechado" ? `<p class="accepted" role="status">Estimate accepted. We'll text you to schedule the pour date.</p>`
+      : st === "enviado" && t ? `<button class="btn btn--primary" id="accbtn" type="button">Accept estimate</button><p class="err" id="accerr" hidden></p>` : "";
     const bt = document.getElementById("accbtn");
-    if (bt) bt.onclick = async () => { bt.disabled = true; try { const r = await api("/api/estimate/" + encodeURIComponent(id) + "/accept", { t }); show(r.status); } catch (e) { bt.disabled = false; bt.textContent = "Try again"; } }; };
+    if (bt) bt.onclick = async () => {
+      bt.disabled = true; bt.textContent = "Accepting…";
+      try { const r = await api("/api/estimate/" + encodeURIComponent(id) + "/accept", { t }); show(r.status); }
+      catch (err) { bt.disabled = false; bt.textContent = "Accept estimate"; const m = document.getElementById("accerr"); m.hidden = false; m.textContent = "That didn't go through. Check your connection and tap Accept estimate again."; }
+    };
+  };
   show(l.status);
 })();
 </script>
-</body></html>
+</body>
+</html>
