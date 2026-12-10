@@ -282,8 +282,8 @@ function newLead(b) {
     service, notes: String(b.notes || "").trim().slice(0, 500),
     source: b.source === "Telefone" ? "Telefone" : b.source === "Ligação IA" ? "Ligação IA" : "Site", createdAt: now(), status: "novo", geo: null, polygon: null,
     callback: !!b.callback, callReason: String(b.callReason || "").slice(0, 60), smsOk: b.smsOk === true ? now() : null };
-  const hint = +b.sqft > 0 ? Math.min(Math.round(+b.sqft), 20000) : DEFAULT_SQFT[service];
-  l.measured = +b.sqft > 0;
+  const hint = +b.sqft > 0 ? Math.min(Math.round(+b.sqft), 20000) : SERVICES[service].kind === "pit" ? 1 : 0;   // sem medida: zero até desenhar ou digitar
+  l.measured = hint > 0;
   l.areaSqft = hint; l.estimate = estimate(service, hint);
   S.leads.push(l);
   const first = l.name.split(" ")[0];
@@ -299,10 +299,11 @@ function newLead(b) {
 async function locateLead(state, l, hint) {
   const g = await geocode(l.address);
   if (state !== S || !S.leads.includes(l)) return;   // demo recomeçada no meio
-  if (g && !l.geo) { l.geo = g; if (!l.polygon) l.polygon = rectAround(g.lat, g.lng, hint); }
+  if (g && !l.geo) l.geo = g;
   if (l.status === "novo") {                         // só muda se ninguém mexeu nele enquanto procurava
     l.status = "orcado";
-    toOwner(`📐 Orçamento pré-pronto para ${l.name}: ~${l.estimate.area} ${l.estimate.unitLabel}, ${money(l.estimate.price)}. ${g ? "Confira o contorno no satélite e aprove." : "Não achei o endereço no mapa até o número — confira a medida."}`, { leadId: l.id, buttons: ["Aprovar e enviar"] });
+    if (l.estimate.area > 0) toOwner(`📐 Orçamento pronto para ${l.name}: ${l.estimate.area} ${l.estimate.unitLabel}, ${money(l.estimate.price)}. Confira e aprove.`, { leadId: l.id, buttons: ["Aprovar e enviar"] });
+    else toOwner(`📍 ${g ? "Achei a casa de " + l.name + " no satélite." : "Não achei o endereço de " + l.name + " no mapa até o número."} Abra o lead no painel e ${g ? "toque em ✏️ Iniciar desenho para marcar a área" : "digite a área"}: o preço sai na hora.`);
   }
   push();
 }
@@ -316,6 +317,7 @@ function recalc(l) {
 
 function sendEstimate(l, resend) {
   if (resend ? l.status !== "enviado" : (l.status !== "novo" && l.status !== "orcado")) return false;   // já enviado, fechado ou perdido
+  if (!(l.estimate.area > 0) || !(l.estimate.price > 0)) return false;                                   // sem medida não sai orçamento
   l.status = "enviado"; l.sentAt = now(); l.followups = [];
   const link = `${S.base}/orcamento.html?id=${l.id}`;
   msg("cliente:" + l.id, `Hi ${l.name.split(" ")[0]}, ${resend ? "here is your updated estimate" : "your estimate is ready"}: ${l.estimate.label}, ${l.estimate.area} ${l.estimate.unitLabel === "un" ? "unit(s)" : l.estimate.unitLabel.replace("de face", "of wall face")} — ${money(l.estimate.price)}${l.estimate.discount ? ` (includes a ${money(l.estimate.discount)} discount)` : ""}.\nSee the details here: ${link}\nReply YES to schedule.`, { leadId: l.id, buttons: ["YES, schedule it"], link });
@@ -382,7 +384,7 @@ function answer(m, ans) {
     if (l && /yes/i.test(ans)) closeDeal(l);
   } else if (m.leadId && /aprovar/i.test(ans)) {
     const l = S.leads.find((x) => x.id === m.leadId);
-    if (l && !sendEstimate(l)) msg(m.to, `Esse orçamento já foi ${l.status === "enviado" ? "enviado" : l.status} pelo painel.`);
+    if (l && !sendEstimate(l)) msg(m.to, !(l.estimate.area > 0) ? `Falta medir a área de ${l.name}: desenhe no satélite ou digite a área no painel.` : `Esse orçamento já foi ${l.status === "enviado" ? "enviado" : l.status} pelo painel.`);
   } else if (m.jobId) {
     const job = S.jobs.find((j) => j.id === m.jobId); const who = m.to.slice(7);
     const mem = S.team.find((x) => x.id === who);
@@ -659,7 +661,7 @@ const server = http.createServer(async (req, res) => {
           l.service = b.service;
           if (before !== after) {          // mudou o tipo de medida (piso / face da parede / unidade): começa do valor padrão
             if (after === "slab" && l.polygon) { l.areaSqft = Math.round(polygonSqft(l.polygon)); l.manualArea = false; }
-            else { l.areaSqft = DEFAULT_QTY[b.service]; l.manualArea = after === "slab"; }
+            else { l.areaSqft = after === "pit" ? 1 : 0; l.manualArea = false; l.measured = after === "pit"; }
           }
           recalc(l);
         }

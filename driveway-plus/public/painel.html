@@ -148,8 +148,8 @@ function render() {
   const Ls = S.leads, J = S.jobs.filter((j) => j.status !== "concluída" && j.estimate);
   const novos = Ls.filter((l) => l.status === "novo" || l.status === "orcado").sort((a, b) => b.createdAt - a.createdAt);
   $("n1").textContent = novos.length;
-  $("s1").innerHTML = novos.map((l) => card("l" + l.id + l.status, `<div class="row"><b>${esc(l.name)}</b><span class="pill ${l.callback ? "warn" : l.status === "novo" ? "warn" : "ok"}">${l.callback ? "📞 ligar de volta" : l.status === "novo" ? "medindo…" : "orçamento pronto"}</span></div>
-    <div class="s">${esc(l.label)} · ${esc(l.address)}</div><div class="row"><span class="s">${ago(l.createdAt)} · via ${esc(l.source)}</span><b>${money(l.estimate.price)}</b></div>`, l.id)).join("") || '<div class="empty">Nenhum lead novo.</div>';
+  $("s1").innerHTML = novos.map((l) => card("l" + l.id + l.status, `<div class="row"><b>${esc(l.name)}</b><span class="pill ${l.callback || l.status === "novo" || !(l.estimate.area > 0) ? "warn" : "ok"}">${l.callback ? "📞 ligar de volta" : l.status === "novo" ? "procurando a casa…" : !(l.estimate.area > 0) ? "📏 falta medir" : "orçamento pronto"}</span></div>
+    <div class="s">${esc(l.label)} · ${esc(l.address)}</div><div class="row"><span class="s">${ago(l.createdAt)} · via ${esc(l.source)}</span><b>${l.estimate.price > 0 ? money(l.estimate.price) : "—"}</b></div>`, l.id)).join("") || '<div class="empty">Nenhum lead novo.</div>';
 
   const env = Ls.filter((l) => l.status === "enviado").sort((a, b) => (b.daysSinceSent || 0) - (a.daysSinceSent || 0));
   $("n2").textContent = env.length;
@@ -311,7 +311,7 @@ function setTag(pts) {
   const l = lead();
   if (drawing && pts.length < 3) { $("areatag").textContent = "Toque nos cantos do driveway"; return; }
   if (!drawing && l && (l.manualArea || (l.estimate.kind && l.estimate.kind !== "slab"))) { $("areatag").textContent = `Usando o valor digitado: ${l.estimate.area} ${l.estimate.unitLabel} (o desenho tem ≈ ${Math.round(area(pts))} sq ft de piso)`; return; }
-  $("areatag").textContent = "≈ " + Math.round(area(pts)) + " sq ft";
+  $("areatag").textContent = pts.length >= 3 ? "≈ " + Math.round(area(pts)) + " sq ft" : (l && l.estimate.kind === "slab" ? "Sem medida: toque em ✏️ Iniciar desenho" : "");
 }
 function select(i) {
   selIdx = i;
@@ -399,6 +399,8 @@ function side() {
     if (editPts && !drawing) setTag(editPts);
   }
   $("redraw").style.display = edit && !drawing ? "" : "none";
+  $("redraw").textContent = l.polygon ? "✏️ Desenhar de novo" : "✏️ Iniciar desenho";
+  $("redraw").className = l.polygon ? "" : "primary";
   $("sv").style.display = l.geo && !gkey ? "" : "none";
   if (l.geo) $("sv").href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${l.geo.lat},${l.geo.lng}`;
   $("nogeo").style.display = l.geo ? "none" : "flex";
@@ -431,7 +433,8 @@ function side() {
     <label for="svc">Serviço</label><select id="svc" ${edit ? "" : "disabled"}>${opts}</select>
     <label for="sq">${qtyLabel}</label><input id="sq" type="number" min="1" inputmode="numeric" value="${e.area}" ${edit ? "" : "disabled"}>
     ${e.kind !== "slab" ? `<div class="s">O desenho no satélite não mede ${e.kind === "pit" ? "fire pit" : "a face da parede"}: digite o valor acima.</div>` : ""}
-    ${e.kind === "slab" && !l.measured && l.status !== "fechado" && l.status !== "perdido" ? `<div class="note-box" style="border-color:#e67e22;background:#fff4e8">📏 <b>Área ainda não conferida.</b> ${e.area} sq ft é só um tamanho padrão. Ajuste os cantos no satélite (e salve) ou digite a área certa acima antes de enviar.</div>` : ""}
+    ${e.kind !== "pit" && !(e.area > 0) && l.status !== "fechado" && l.status !== "perdido" ? `<div class="note-box" style="border-color:#e67e22;background:#fff4e8">📏 <b>Falta medir.</b> ${e.kind === "slab" ? "No mapa, toque em <b>✏️ Iniciar desenho</b>, marque os cantos e aperte ✔ Pronto. Ou digite a área acima." : "Digite a área da face da parede acima."} O preço aparece na hora.</div>`
+      : e.kind === "slab" && !l.measured && l.status !== "fechado" && l.status !== "perdido" ? `<div class="note-box" style="border-color:#e67e22;background:#fff4e8">📏 <b>Área ainda não conferida.</b> ${e.area} sq ft é só um tamanho padrão. Ajuste os cantos no satélite (e salve) ou digite a área certa acima antes de enviar.</div>` : ""}
     <div style="margin:12px 0 4px" class="mut">Preço para o cliente (preço de mercado)</div><div class="big">${money(e.price)}</div>
     <table>
       <tr><td>${e.area} ${esc(u)} × ${moneyU(e.unitPrice)}</td><td>${money(e.listPrice || e.price)}</td></tr>
@@ -448,7 +451,7 @@ function side() {
       ${e.materials.some((m) => m.mix) ? `<div class="s" style="margin-top:4px">Se misturar na obra: ${e.materials.filter((m) => m.mix).map((m) => `${esc(m.item.toLowerCase())} ${m.qty} ${esc(m.unit)}`).join(", ")}</div>` : ""}
     </details>
     <div class="acts">
-      ${edit && l.status === "orcado" ? (e.kind === "slab" && !l.measured ? `<button class="primary" disabled title="Confira a área primeiro">Aprovar e enviar (confira a área)</button>` : `<button class="primary" id="send">${l.sentAt ? "Reenviar ao cliente" : "Aprovar e enviar ao cliente"}</button>`) : ""}
+      ${edit && l.status === "orcado" ? ((!(e.area > 0) || (e.kind === "slab" && !l.measured)) ? `<button class="primary" disabled title="Meça a área primeiro">Aprovar e enviar (falta medir)</button>` : `<button class="primary" id="send">${l.sentAt ? "Reenviar ao cliente" : "Aprovar e enviar ao cliente"}</button>`) : ""}
       ${edit && l.status === "enviado" ? `<button id="resend">Reenviar com o preço novo</button>` : ""}
       ${l.status === "novo" ? `<span class="pill warn">Procurando a casa… o botão de enviar aparece em seguida</span>` : ""}
       ${edit && l.status === "enviado" ? `<button class="primary" id="close">Cliente aceitou — fechou</button><button id="fu2">⏩ Simular 3 dias sem resposta</button>` : ""}
