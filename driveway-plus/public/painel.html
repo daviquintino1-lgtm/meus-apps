@@ -448,7 +448,9 @@ function side() {
   const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   $("side").innerHTML = `<div class="row"><h2>${esc(l.name)}</h2><button class="mini ghost" id="x">✕</button></div>
     <div class="s">${esc(l.address)}</div>
-    ${l.geo && l.geo.display ? `<div class="s" style="color:#1f6b3a">📍 No mapa: ${esc(String(l.geo.display).replace(/, United States$/, ""))}<br><span style="opacity:.8">Casa errada? Arraste a 🏠 no mapa até a casa certa. Cidade errada? Corrija o endereço com a cidade.</span></div>` : ""}
+    ${l.geo ? (l.geo.exact ? `<div class="s" style="color:#1f6b3a">📍 Casa achada pelo Google: ${esc(String(l.geo.display || "").replace(/, USA$/, ""))}</div>`
+      : /marcado à mão/.test(l.geo.display || "") ? `<div class="s" style="color:#1f6b3a">📍 Casa marcada à mão no mapa</div>`
+      : `<div class="s" style="color:#8a5a00">📍 Posição aproximada: o ponto cai na rua e pode ser a casa do lado. ${edit ? "Se souber qual é, arraste a 🏠." : ""}</div>`) : ""}
     <div class="s">${l.phone ? esc(l.phone) + " · " : ""}${ago(l.createdAt)} · ${esc(st)}</div>
     ${edit ? `<details id="edbox" ${l.geo || l.status === "novo" ? "" : "open"} style="margin-top:8px"><summary style="font-weight:700;cursor:pointer">✏️ Corrigir nome, telefone ou endereço</summary>
       <label for="edname">Nome</label><input id="edname" value="${esc(l.name)}">

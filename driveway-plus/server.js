@@ -161,6 +161,16 @@ async function geocode(address) {
   if (!/\b(GA|Georgia)\b/i.test(address)) address = address.replace(/[\s,]+$/, "") + ", GA";
   const box = "&viewbox=-85.4,34.7,-83.4,33.0&bounded=1";   // região de Atlanta (uns 120 km em volta)
   const tries = [
+    async () => { // Google: acha o telhado da casa (ROOFTOP). Precisa da Geocoding API ligada na mesma chave do Google
+      const key = process.env.GOOGLE_MAPS_KEY; if (!key) return null;
+      const headers = process.env.BASE_URL ? { Referer: process.env.BASE_URL.replace(/\/?$/, "/") } : {};
+      const u = "https://maps.googleapis.com/maps/api/geocode/json?region=us&bounds=33.0,-85.4|34.7,-83.4&key=" + encodeURIComponent(key) + "&address=" + encodeURIComponent(address);
+      const j = await (await fetch(u, { headers, signal: AbortSignal.timeout(7000) })).json();
+      if (j.status !== "OK") { if (j.status !== "ZERO_RESULTS") console.error("google geocode:", j.status, j.error_message || ""); return null; }
+      const r = j.results[0], exact = r.geometry.location_type === "ROOFTOP";
+      if (!exact && !r.types.includes("premise") && !r.types.includes("street_address")) return null;
+      return { lat: r.geometry.location.lat, lng: r.geometry.location.lng, display: r.formatted_address, exact };
+    },
     async () => { // OpenStreetMap: quando acha o número, costuma cair em cima da casa
       const u = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=us" + box + "&q=" + encodeURIComponent(address);
       const j = await (await fetch(u, { headers: { "User-Agent": "driveway-plus-demo/1.0" }, signal: AbortSignal.timeout(7000) })).json();
@@ -605,6 +615,13 @@ function ensureOwnerPhone() {
   }
 }
 
+async function relocateApprox() {   // quando o Google passa a achar o telhado, refaz os leads que só tinham posição aproximada
+  for (const l of S.leads) {
+    if (!l.geo || l.geo.exact || l.polygon || /marcado à mão/.test(l.geo.display || "") || ["fechado", "perdido"].includes(l.status)) continue;
+    const g = await geocode(l.address);
+    if (g && g.exact && S.leads.includes(l) && !l.polygon) { l.geo = g; push(); }
+  }
+}
 async function loadSaved() {
   if (!DB) return;
   try {
@@ -616,6 +633,7 @@ async function loadSaved() {
     }
     for (const l of S.leads) if (l.measured === undefined) l.measured = l.source !== "Ligação IA" || !!l.manualArea;   // cada servidor novo é uma geração acima: o banco recusa o que vier de uma cópia antiga
     saveSoon();
+    if (process.env.GOOGLE_MAPS_KEY) setTimeout(relocateApprox, 5000);
   } catch (e) { console.error("não carregou os dados salvos:", e.message); }
 }
 setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 25000).unref();
