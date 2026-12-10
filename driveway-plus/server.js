@@ -197,8 +197,13 @@ async function googleTiles() {
     const headers = { "Content-Type": "application/json" };
     if (process.env.BASE_URL) headers.Referer = process.env.BASE_URL.replace(/\/?$/, "/"); // para chave restrita por site
     const r = await fetch("https://tile.googleapis.com/v1/createSession?key=" + encodeURIComponent(key), {
-      method: "POST", headers, body: JSON.stringify({ mapType: "satellite", language: "en-US", region: "US" }), signal: AbortSignal.timeout(8000) });
-    const j = await r.json();
+      method: "POST", headers, body: JSON.stringify({ mapType: "satellite", language: "en-US", region: "US", scale: "scaleFactor2x", highDpi: true }), signal: AbortSignal.timeout(8000) });
+    let j = await r.json();
+    if (!j.session) {   // se a imagem nítida (2x) não for aceita, cai para a normal
+      console.error("google tiles 2x", JSON.stringify(j).slice(0, 200));
+      j = await (await fetch("https://tile.googleapis.com/v1/createSession?key=" + encodeURIComponent(key), { method: "POST", headers,
+        body: JSON.stringify({ mapType: "satellite", language: "en-US", region: "US" }), signal: AbortSignal.timeout(8000) })).json();
+    }
     if (!j.session) { console.error("google tiles", JSON.stringify(j).slice(0, 300)); return { key }; }
     gSession = { session: j.session, until: Math.min(Number(j.expiry) * 1000 || 0, Date.now() + 7 * DAY) - 3600000 };
     return { session: j.session, key };
@@ -794,6 +799,7 @@ const server = http.createServer(async (req, res) => {
           if (!(lat > 30 && lat < 35.1 && lng > -86 && lng < -80.8)) return json(res, 400, { error: "fora da Geórgia" });
           l.geo = { lat: +lat.toFixed(6), lng: +lng.toFixed(6), display: l.address + " (marcado à mão)" };
         }
+        else if (act === "relocate") { l.geo = null; locateLead(S, l); }   // desfaz a casinha arrastada: procura pelo endereço de novo
         else if (act === "called") { l.callback = false; l.calledAt = now(); }
         push(); return json(res, 200, view(true).leads.find((x) => x.id === l.id));
       }
