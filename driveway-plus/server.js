@@ -759,6 +759,16 @@ const server = http.createServer(async (req, res) => {
         else if (act === "followup") followUp(l);
         else if (act === "close") closeDeal(l, /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : null);
         else if (act === "lost") { if (l.status !== "fechado") l.status = "perdido"; }
+        else if (act === "edit") {   // corrigir nome, telefone e endereço digitados errado
+          const nm = String(b.name ?? l.name).trim().slice(0, 80), ph = String(b.phone ?? l.phone).trim().slice(0, 30), ad = String(b.address ?? l.address).trim().slice(0, 200);
+          if (!nm || ad.length < 5) return json(res, 400, { error: "nome e endereço não podem ficar vazios" });
+          l.name = nm; l.phone = ph;
+          if (ad !== l.address) {   // casa nova: apaga a medida antiga e procura de novo no mapa
+            l.address = ad; l.geo = null; l.polygon = null; l.measured = SERVICES[l.service].kind === "pit"; l.manualArea = false;
+            if (SERVICES[l.service].kind !== "pit") l.areaSqft = 0;
+            recalc(l); locateLead(S, l);
+          }
+        }
         else if (act === "called") { l.callback = false; l.calledAt = now(); }
         push(); return json(res, 200, view(true).leads.find((x) => x.id === l.id));
       }

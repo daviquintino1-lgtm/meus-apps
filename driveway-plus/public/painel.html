@@ -418,7 +418,7 @@ function side() {
       else map.setView([l.geo.lat, l.geo.lng], maxZ); }
     // redesenha o contorno quando ele mudou (em outro aparelho, por exemplo), se ninguém está mexendo aqui
     const key = JSON.stringify(l.polygon || null);
-    if (!drawing && !busy && key !== drawnKey) { drawnKey = key; select(-1); if (l.polygon) drawPoly(l.polygon, edit); else clearPoly(); }
+    if (!drawing && !busy && key !== drawnKey) { drawnKey = key; select(-1); if (l.polygon) drawPoly(l.polygon, edit); else { clearPoly(); editPts = null; setTag([]); } }
     if (editPts && !drawing) setTag(editPts);
   }
   $("redraw").style.display = edit && !drawing ? "" : "none";
@@ -429,9 +429,9 @@ function side() {
   $("nogeo").style.display = l.geo ? "none" : "flex";
   if (!l.geo) $("nogeo").innerHTML = l.status === "novo"
     ? "<div>📍 Procurando a casa no mapa…</div>"
-    : `<div>📍 Não achei este endereço até o número da casa.<br><span style="font-size:14px;opacity:.8">${esc(l.address)}</span><br><span style="font-size:14px;opacity:.8">Peça o endereço completo ao cliente, ou digite a área ao lado.</span></div>`;
+    : `<div>📍 Não achei este endereço até o número da casa.<br><span style="font-size:14px;opacity:.8">${esc(l.address)}</span><br><span style="font-size:14px;opacity:.8">Corrija o endereço em "✏️ Corrigir" ao lado (ou embaixo), ou digite a área.</span></div>`;
   const ae = document.activeElement;
-  if (ae && (ae.id === "sq" || ae.id === "svc" || ae.id === "jd" || ae.id === "disc")) return; // não atrapalha quem está digitando ou escolhendo
+  if (ae && (/^ed/.test(ae.id) || ae.id === "svc" || ae.id === "jd" || ae.id === "disc")) return; // não atrapalha quem está digitando ou escolhendo
   const e = l.estimate, u = e.unitLabel || "sq ft", job = S.jobs.find((j) => j.leadId === l.id);
   const opts = Object.entries(S.services).map(([k, v]) => `<option value="${esc(k)}" ${k === l.service ? "selected" : ""}>${esc(v)}</option>`).join("");
   const st = { novo: "medindo…", orcado: "pronto para aprovar", enviado: "enviado ao cliente", fechado: "fechado ✅", perdido: "perdido" }[l.status];
@@ -440,6 +440,11 @@ function side() {
   $("side").innerHTML = `<div class="row"><h2>${esc(l.name)}</h2><button class="mini ghost" id="x">✕</button></div>
     <div class="s">${esc(l.address)}</div>
     <div class="s">${l.phone ? esc(l.phone) + " · " : ""}${ago(l.createdAt)} · ${esc(st)}</div>
+    ${edit ? `<details id="edbox" ${l.geo || l.status === "novo" ? "" : "open"} style="margin-top:8px"><summary style="font-weight:700;cursor:pointer">✏️ Corrigir nome, telefone ou endereço</summary>
+      <label for="edname">Nome</label><input id="edname" value="${esc(l.name)}">
+      <label for="edphone">Telefone</label><input id="edphone" type="tel" value="${esc(l.phone || "")}">
+      <label for="edaddr">Endereço completo (número, rua, cidade, GA)</label><input id="edaddr" value="${esc(l.address)}">
+      <button class="primary" id="edsave" style="margin-top:8px">Salvar correção</button> <span class="s" id="edmsg"></span></details>` : ""}
     ${l.callback ? `<div class="note-box" style="border-color:#e67e22;background:#fff4e8;margin-top:8px">
       <div style="font-weight:800;color:#c0392b;font-size:17px">📞 Ligar de volta para o cliente</div>
       <div class="s" style="margin:4px 0 8px">${l.callReason ? esc(l.callReason) : "O cliente pediu retorno."}</div>
@@ -485,6 +490,17 @@ function side() {
     ${e.src ? `<div class="s" style="margin-top:10px">Preço de mercado: ${esc(e.src)}. Material e mão de obra: preços da Geórgia de 2026 + estimativas. Troque pelos números reais da empresa quando tiver.</div>` : ""}`;
   const act = (path, data) => api(`/api/leads/${l.id}/${path}`, data).catch(fail);
   $("x").onclick = () => closeLead();
+  if ($("edsave")) $("edsave").onclick = async () => {
+    const moved = $("edaddr").value.trim() !== l.address;
+    $("edsave").disabled = true; $("edmsg").textContent = "Salvando…";
+    try {
+      await api(`/api/leads/${l.id}/edit`, { name: $("edname").value, phone: $("edphone").value, address: $("edaddr").value });
+      if (moved) { centeredFor = null; drawnKey = ""; editPts = null; select(-1); clearPoly(); if (pin) { map.removeLayer(pin); pin = null; } $("areatag").textContent = ""; $("backname").textContent = $("edname").value; side(); }
+      else $("backname").textContent = $("edname").value;
+      document.activeElement && document.activeElement.blur();
+      toast(moved ? "📍 Endereço corrigido. Procurando a casa no mapa…" : "Dados corrigidos");
+    } catch (e) { $("edsave").disabled = false; $("edmsg").textContent = e.message; }
+  };
   $("svc").onchange = () => { act("service", { service: $("svc").value }); $("svc").blur(); };
   $("sq").onchange = () => { if (+$("sq").value > 0) act("area", { sqft: +$("sq").value }); $("sq").blur(); };
   if ($("send")) $("send").onclick = () => act("send", {}).then(() => toast("📤 Orçamento enviado ao WhatsApp do cliente"));
