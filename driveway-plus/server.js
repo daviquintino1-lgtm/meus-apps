@@ -431,13 +431,14 @@ async function retellBackfill() {
   const key = process.env.RETELL_API_KEY;
   if (!key) return;
   try {
-    const r = await fetch("https://api.retellai.com/v2/list-calls", { method: "POST", signal: AbortSignal.timeout(15000),
+    const r = await fetch("https://api.retellai.com/v3/list-calls", { method: "POST", signal: AbortSignal.timeout(15000),
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify({ sort_order: "descending", limit: 20 }) });
     if (!r.ok) return console.error("retell list-calls", r.status, (await r.text()).slice(0, 200));
     const calls = await r.json();
-    const list = Array.isArray(calls) ? calls : (calls.calls || []);
+    const list = Array.isArray(calls) ? calls : (calls.items || calls.calls || []);
     let n = 0;
     for (const c of list.reverse()) {
+      if (c.call_type && c.call_type !== "phone_call") continue;   // ignora os testes pelo navegador do Retell
       if (!c.call_analysis || (c.start_timestamp && now() - c.start_timestamp > 3 * DAY)) continue;
       if (importRetellCall(c)) n++;
     }
