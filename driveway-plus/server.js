@@ -405,6 +405,41 @@ const clients = new Set();
 let pending = false;
 function push() { saveSoon(); if (pending) return; pending = true; setTimeout(() => { pending = false; for (const c of clients) c.write("data: update\n\n"); }, 80); }
 
+// ---------- Atendente de voz de verdade (Retell AI): fim da ligação vira lead ----------
+// No Retell: Webhook URL = https://.../api/retell?s=RETELL_SECRET ; Post-Call Analysis com os campos abaixo.
+const RETELL_SECRET = process.env.RETELL_SECRET || "";
+const retellSeen = new Set();
+function retellService(t) {
+  const x = String(t || "").toLowerCase();
+  if (/stamp/.test(x)) return "Stamped Concrete";
+  if (/retain|wall/.test(x)) return "Retaining Wall";
+  if (/fire ?pit/.test(x)) return "Fire Pit";
+  if (/patio|slab/.test(x)) return "Patio 4in";
+  if (/walk ?way|sidewalk|path/.test(x)) return "Walkway";
+  return "Driveway 4in";
+}
+function retellWebhook(u, b, res) {
+  const s = String(u.searchParams.get("s") || "");
+  if (!RETELL_SECRET || s.length !== RETELL_SECRET.length || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(RETELL_SECRET)))
+    return json(res, 401, { error: "senha" });
+  if (b.event !== "call_analyzed") return json(res, 200, { ok: true, ignored: b.event || "?" });
+  const c = b.call || {};
+  const callId = String(c.call_id || "");
+  if (callId && (retellSeen.has(callId) || S.leads.some((l) => l.callId === callId))) return json(res, 200, { ok: true, dup: true });
+  if (callId) retellSeen.add(callId);
+  const a = (c.call_analysis && c.call_analysis.custom_analysis_data) || {};
+  const yes = (v) => v === true || /^(true|yes|sim)$/i.test(String(v));
+  const tr = Array.isArray(c.transcript_object) ? c.transcript_object.map((t) => ({ who: t.role === "agent" ? "ia" : "cliente", text: String(t.content || "").slice(0, 300) })) : [];
+  const parts = [a.condition && "Condição: " + a.condition, a.timeline && "Prazo: " + a.timeline,
+    yes(a.sms_ok) ? "SMS autorizado na ligação em " + new Date().toLocaleString("en-US", { timeZone: "America/New_York" }) : "Não autorizou SMS",
+    a.question && "Perguntou: " + a.question, c.call_analysis && c.call_analysis.call_summary && "Resumo: " + c.call_analysis.call_summary].filter(Boolean);
+  const l = newLead({ name: a.name || "Cliente (ligação)", address: a.address || "", service: retellService(a.service), source: "Ligação IA",
+    phone: String(c.from_number || a.phone || ""), notes: parts.join(" · ").slice(0, 900),
+    callback: yes(a.wants_callback) || !a.address, callReason: String(a.callback_reason || (!a.address ? "ligação sem endereço" : "")).slice(0, 60), smsOk: yes(a.sms_ok) });
+  l.callId = callId; l.transcript = tr.slice(0, 80);
+  return json(res, 200, { ok: true, id: l.id });
+}
+
 // ---------- Guardar os dados (Supabase), para não sumir quando o servidor reinicia ----------
 const DB = process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY && process.env.DP_DB_SECRET
   ? { url: process.env.SUPABASE_URL.replace(/\/$/, ""), key: process.env.SUPABASE_ANON_KEY, secret: process.env.DP_DB_SECRET } : null;
@@ -467,11 +502,11 @@ function tooMany(req, bucket, max = 40) {
 // ---------- HTTP ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
 function json(res, code, obj) { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); }
-function body(req) {
+function body(req, max = 1e5) {
   return new Promise((ok) => {
     let d = "", done = false; const fin = (v) => { if (!done) { done = true; ok(v); } };
     let big = false;
-    req.on("data", (c) => { if (big) return; d += c; if (d.length > 1e5) { big = true; d = ""; } });  // ignora o resto e responde 413
+    req.on("data", (c) => { if (big) return; d += c; if (d.length > max) { big = true; d = ""; } });  // ignora o resto e responde 413
     req.on("end", () => { if (big) return fin(null); try { const v = JSON.parse(d || "{}"); fin(v === null ? {} : v); } catch { fin({}); } });
     req.on("error", () => fin(null)); req.on("close", () => fin(null));
   });
@@ -521,8 +556,10 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { known, messages: known ? S.messages.filter((mm) => mm.to === to) : [] });
     }
     if (req.method === "POST") {
-      const b = await body(req);
+      const isRetell = p === "/api/retell";
+      const b = await body(req, isRetell ? 3e6 : 1e5);   // o Retell manda a transcrição inteira
       if (b === null) return json(res, 413, { error: "grande demais" });
+      if (isRetell) return retellWebhook(u, b, res);
       if (typeof b !== "object" || Array.isArray(b)) return json(res, 400, { error: "formato" });
       if (p === "/api/call/geo") {           // atendente de IA: confere se o endereço existe no mapa
         if (!admin && tooMany(req, "callgeo", 20)) return json(res, 429, { error: "devagar" });
