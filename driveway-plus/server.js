@@ -236,10 +236,11 @@ function msg(to, text, extra = {}) {
 }
 function toOwner(text, extra) { S.team.filter((m) => m.role === "dono").forEach((m) => msg("membro:" + m.id, text, extra)); }
 
-function seed() {
+function seed(empty) {
   const gen = S && S.gen;
-  S = { leads: [], team: [], messages: [], jobs: [], base: process.env.BASE_URL || "", gen };
+  S = { leads: [], team: [], messages: [], jobs: [], base: process.env.BASE_URL || "", gen, cleanStart: !!empty };
   const t = now();
+  if (empty) return;   // começar do zero: sem clientes nem time fictícios
   [["Raimundo (demo)", "dono"], ["Maria", "compras"], ["Carlos", "motorista"], ["Equipe — Zé", "equipe"], ["Equipe — Léo", "equipe"]]
     .forEach(([name, role]) => S.team.push({ id: id(), tok: tok(), name, role, phone: "", joinedAt: t, demo: true }));
   const mk = (name, address, service, sqft, status, ageDays) => {
@@ -490,6 +491,8 @@ function importRetellCall(c) {
   const parts = [a.condition && "Condição: " + a.condition, a.timeline && "Prazo: " + a.timeline,
     yes(a.sms_ok) ? "SMS autorizado na ligação em " + new Date().toLocaleString("en-US", { timeZone: "America/New_York" }) : "Não autorizou SMS",
     a.question && "Perguntou: " + a.question, c.call_analysis && c.call_analysis.call_summary && "Resumo: " + c.call_analysis.call_summary].filter(Boolean);
+  const fromD = String(c.from_number || "").replace(/\D/g, "").slice(-10), ownD = String(process.env.OWNER_PHONE || "").replace(/\D/g, "").slice(-10);
+  if (fromD && fromD === ownD && process.env.OWNER_NAME) a.name = process.env.OWNER_NAME;   // é o dono testando: a IA às vezes entende o nome errado
   const l = newLead({ name: a.name || "Cliente (ligação)", address: a.address || "", service: retellService(a.service), source: "Ligação IA",
     phone: String(c.from_number || a.phone || ""), notes: parts.join(" · ").slice(0, 900),
     callback: yes(a.wants_callback) || !a.address, callReason: String(a.callback_reason || (!a.address ? "ligação sem endereço" : "")).slice(0, 60), smsOk: yes(a.sms_ok) });
@@ -589,7 +592,7 @@ function ensureOwnerPhone() {
   let o = S.team.find((m) => m.role === "dono" && m.phone === ph);
   if (!o) {
     o = S.team.find((m) => m.role === "dono" && m.demo && !m.phone);
-    if (o) { o.phone = ph; o.name = process.env.OWNER_NAME || "Davi"; }
+    if (o) { o.phone = ph; o.name = process.env.OWNER_NAME || "Davi"; delete o.demo; }
     else { o = { id: id(), tok: tok(), name: process.env.OWNER_NAME || "Davi", role: "dono", phone: ph, joinedAt: now() }; S.team.push(o); }
   }
   if (S.ownerTested !== ph && TW.sid && TW.from) {
@@ -605,6 +608,9 @@ async function loadSaved() {
     const d = await dbCall("driveway_load", {});
     if (d && Array.isArray(d.leads) && Array.isArray(d.team)) { S = { messages: [], jobs: [], ...d }; console.log("dados recuperados:", S.leads.length, "leads"); }
     S.gen = ((d && d.gen) || 0) + 1;
+    if (!S.wipe1210) {   // Davi pediu em 10/12/2026: apagar todos os testes e os nomes fictícios, uma vez
+      S.leads = []; S.jobs = []; S.messages = []; S.team = S.team.filter((m) => !m.demo || (m.role === "dono" && m.phone)); S.team.forEach((m) => delete m.demo); S.wipe1210 = true; S.cleanStart = true; ensureOwnerPhone();
+    }
     for (const l of S.leads) if (l.measured === undefined) l.measured = l.source !== "Ligação IA" || !!l.manualArea;   // cada servidor novo é uma geração acima: o banco recusa o que vier de uma cópia antiga
     saveSoon();
   } catch (e) { console.error("não carregou os dados salvos:", e.message); }
@@ -767,8 +773,8 @@ const server = http.createServer(async (req, res) => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || "") || isNaN(new Date(b.date + "T12:00"))) return json(res, 400, { error: "data" });
         scheduleJob(job, b.date); push(); return json(res, 200, { ok: true });
       }
-      if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); const tested = S.ownerTested, keep = S.team.filter((m) => !m.demo), done = S.retellIds || [];
-        seed(); S.ownerTested = tested; S.retellIds = done;
+      if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); const tested = S.ownerTested, keep = S.team.filter((m) => !m.demo || (m.role === "dono" && m.phone)), done = S.retellIds || [];
+        seed(true); S.ownerTested = tested; S.retellIds = done;
         for (const m of keep) if (!S.team.some((x) => x.id === m.id || (m.role === "dono" && x.role === "dono"))) S.team.push(m); ensureOwnerPhone(); push(); return json(res, 200, { ok: true }); }
       if (p === "/api/minhas") {   // app do setor: as tarefas de uma pessoa do time
         const to = String(b.quem || "");
