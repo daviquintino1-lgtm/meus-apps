@@ -62,6 +62,10 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
 .len{transform:translate(-50%,-160%);width:max-content;background:rgba(20,33,61,.85);color:#fff;font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
 .pin{transform:translate(-50%,-100%);width:max-content;display:flex;align-items:center;gap:4px;background:#fff;border:2px solid #c62828;color:#c62828;border-radius:16px;padding:2px 8px 2px 4px;font-size:12px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:none}
 .pin span{font-size:15px}
+.sug{position:absolute;left:0;right:0;top:100%;z-index:50;background:#fff;border:1px solid #c9c6bf;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);overflow:hidden}
+.sug button{display:block;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid #eee;padding:10px 12px;font:inherit;cursor:pointer;border-radius:0}
+.sug button:hover,.sug button:focus{background:#fff6d6}
+.sug small{display:block;color:#6b6f76}
 .pin.can{pointer-events:auto;cursor:grab;touch-action:none}
 .pin.moving{background:#f5b800;color:#111;border-color:#111;font-weight:700;font-size:14px;padding:6px 12px 6px 8px;animation:pinpulse 1s ease-in-out infinite alternate}
 @keyframes pinpulse{to{box-shadow:0 0 0 8px rgba(245,184,0,.35)}}
@@ -103,8 +107,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 0;border
   <div class="row"><h2 style="margin:0">Novo lead por telefone</h2><button class="mini ghost" id="nlx">✕</button></div>
   <label for="nl_name">Nome do cliente</label><input id="nl_name" autocomplete="off">
   <label for="nl_phone">Telefone</label><input id="nl_phone" type="tel" autocomplete="off" placeholder="(404) 555-0123">
-  <label for="nl_addr">Número e rua</label><input id="nl_addr" autocomplete="off" placeholder="221 Amicalola Way">
-  <div style="display:grid;grid-template-columns:1fr 110px;gap:10px"><div><label for="nl_city">Cidade</label><input id="nl_city" autocomplete="off" placeholder="Jonesboro"></div><div><label for="nl_zip">ZIP</label><input id="nl_zip" inputmode="numeric" maxlength="5" placeholder="30236"></div></div>
+  <label for="nl_addr">Número e rua</label><div style="position:relative"><input id="nl_addr" autocomplete="off" placeholder="Comece pelo número: 503 Ruths…" role="combobox" aria-autocomplete="list" aria-controls="nl_sug" aria-expanded="false"><div id="nl_sug" class="sug" role="listbox" hidden></div></div>
+  <div style="display:grid;grid-template-columns:1fr 110px;gap:10px"><div><label for="nl_city">Cidade</label><input id="nl_city" autocomplete="off" list="ga_cities" placeholder="Woodstock"><datalist id="ga_cities"></datalist></div><div><label for="nl_zip">ZIP</label><input id="nl_zip" inputmode="numeric" maxlength="5" placeholder="30236"></div></div>
   <label for="nl_svc">Serviço</label><select id="nl_svc"></select>
   <label for="nl_sq">Tamanho aproximado em sq ft <span class="mut" style="font-weight:400">(opcional)</span></label><input id="nl_sq" type="number" min="1" inputmode="numeric" placeholder="Deixe vazio que eu meço pelo satélite">
   <label for="nl_notes">Observação <span class="mut" style="font-weight:400">(opcional)</span></label><input id="nl_notes" autocomplete="off" placeholder="Quer trocar o driveway rachado">
@@ -217,6 +221,38 @@ document.addEventListener("click", async (e) => {
   if (op) openLead(op.dataset.open);
 });
 $("back").onclick = () => closeLead();
+// ---- novo lead: sugestão de endereço e cidades (e o navegador não guarda o que foi digitado) ----
+["Acworth","Alpharetta","Atlanta","Austell","Avondale Estates","Ball Ground","Braselton","Brookhaven","Buford","Canton","Carrollton","Cartersville","Chamblee","Conyers","Covington","Cumming","Dacula","Dallas","Decatur","Doraville","Douglasville","Duluth","Dunwoody","East Point","Ellenwood","Fairburn","Fayetteville","Flowery Branch","Forest Park","Gainesville","Grayson","Griffin","Hampton","Hiram","Holly Springs","Jasper","Johns Creek","Jonesboro","Kennesaw","Lawrenceville","Lilburn","Lithia Springs","Lithonia","Locust Grove","Loganville","Mableton","Marietta","McDonough","Milton","Monroe","Morrow","Newnan","Norcross","Palmetto","Peachtree City","Peachtree Corners","Powder Springs","Rex","Riverdale","Roswell","Sandy Springs","Smyrna","Snellville","Stockbridge","Stone Mountain","Sugar Hill","Suwanee","Tucker","Tyrone","Union City","Villa Rica","Waleska","Winder","Woodstock"].forEach((c) => { const o = document.createElement("option"); o.value = c; $("ga_cities").appendChild(o); });
+const NL = ["nl_name", "nl_phone", "nl_addr", "nl_city", "nl_zip", "nl_sq", "nl_notes"];
+function nlFresh() {   // nome aleatório a cada abertura: o navegador não sugere o que já foi digitado antes
+  const r = Math.random().toString(36).slice(2, 8);
+  NL.forEach((i) => { $(i).setAttribute("name", i + "_" + r); if (i !== "nl_city") $(i).setAttribute("autocomplete", "off"); });
+  sugSess = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+}
+let sugSess = "", sugT = 0, sugN = 0;
+const sugHide = () => { $("nl_sug").hidden = true; $("nl_addr").setAttribute("aria-expanded", "false"); };
+$("nl_addr").addEventListener("input", () => {
+  clearTimeout(sugT); const q = $("nl_addr").value.trim();
+  if (q.length < 4 || !/^\d/.test(q)) return sugHide();
+  sugT = setTimeout(async () => {
+    const n = ++sugN; let r = null;
+    try { r = await api("/api/addr?q=" + encodeURIComponent(q + ($("nl_city").value ? ", " + $("nl_city").value : "")) + "&s=" + sugSess); } catch (e) {}
+    if (n !== sugN || !r || !r.items || !r.items.length) return sugHide();
+    $("nl_sug").innerHTML = r.items.map((x) => `<button type="button" role="option" data-id="${esc(x.id)}">${esc(x.main)}<small>${esc(x.rest.replace(/, USA$/, ""))}</small></button>`).join("");
+    $("nl_sug").hidden = false; $("nl_addr").setAttribute("aria-expanded", "true");
+  }, 250);
+});
+$("nl_sug").addEventListener("mousedown", (e) => e.preventDefault());
+$("nl_sug").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-id]"); if (!b) return;
+  sugHide(); $("nl_addr").value = b.firstChild.textContent;
+  try { const d = await api("/api/addr/place?id=" + encodeURIComponent(b.dataset.id) + "&s=" + sugSess);
+    if (d.street) $("nl_addr").value = d.street; if (d.city) $("nl_city").value = d.city; if (d.zip) $("nl_zip").value = d.zip; } catch (e2) {}
+  sugSess = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+  $("nl_phone").value ? $("nl_svc").focus() : $("nl_phone").focus();
+});
+$("nl_addr").addEventListener("blur", () => setTimeout(sugHide, 150));
+$("nl_addr").addEventListener("keydown", (e) => { if (e.key === "Escape") sugHide(); if (e.key === "ArrowDown" && !$("nl_sug").hidden) { e.preventDefault(); $("nl_sug").querySelector("button").focus(); } });
 $("movepin").onclick = () => { const l = lead(); if (!l || !l.geo || drawing) return; pinMove = !pinMove;
   $("movepin").textContent = pinMove ? "Cancelar mover" : "🏠 Mover casinha"; setPin(l); if (pinMove) toast("Arraste a 🏠 até a casa certa"); };
 $("reset").onclick = async () => { if (!confirm("Apagar tudo e recomeçar a demonstração?")) return;
@@ -230,6 +266,7 @@ $("newlead").onclick = () => {
   if (!S) return;
   $("nl_svc").innerHTML = Object.entries(S.services).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
   ["nl_name", "nl_phone", "nl_addr", "nl_city", "nl_zip", "nl_sq", "nl_notes"].forEach((i) => ($(i).value = ""));
+  nlFresh(); sugHide();
   $("nl_err").textContent = ""; $("nl_go").disabled = false; $("nl_go").textContent = "Cadastrar e abrir no satélite";
   $("ovnew").classList.add("on"); setTimeout(() => $("nl_name").focus(), 50);
 };

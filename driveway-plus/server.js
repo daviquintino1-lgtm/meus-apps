@@ -697,6 +697,30 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/api/state") return json(res, 200, view(admin));
     if (p === "/api/whoami") return json(res, 200, { admin, locked: !!ADMIN_KEY });
+    if (p === "/api/addr" || p === "/api/addr/place") {   // endereço sugerido enquanto digita (Google Places), só para quem tem a senha
+      if (!admin) return json(res, 401, {});
+      const key = process.env.GOOGLE_MAPS_KEY; if (!key) return json(res, 200, { items: [] });
+      const headers = { "X-Goog-Api-Key": key, "Content-Type": "application/json", ...(process.env.BASE_URL ? { Referer: process.env.BASE_URL.replace(/\/?$/, "/") } : {}) };
+      const sess = String(u.searchParams.get("s") || "").replace(/[^\w-]/g, "").slice(0, 60);
+      try {
+        if (p === "/api/addr") {
+          const q = String(u.searchParams.get("q") || "").slice(0, 120); if (q.length < 3) return json(res, 200, { items: [] });
+          const r = await fetch("https://places.googleapis.com/v1/places:autocomplete", { method: "POST", headers, signal: AbortSignal.timeout(6000),
+            body: JSON.stringify({ input: q, sessionToken: sess || undefined, includedRegionCodes: ["us"], includedPrimaryTypes: ["street_address", "premise", "subpremise"],
+              locationRestriction: { rectangle: { low: { latitude: 33.0, longitude: -85.4 }, high: { latitude: 34.7, longitude: -83.4 } } } }) });
+          const j = await r.json();
+          if (!r.ok) { console.error("places autocomplete", r.status, JSON.stringify(j).slice(0, 200)); return json(res, 200, { items: [], off: true }); }
+          return json(res, 200, { items: (j.suggestions || []).filter((x) => x.placePrediction).slice(0, 5).map((x) => ({ id: x.placePrediction.placeId,
+            main: x.placePrediction.structuredFormat?.mainText?.text || x.placePrediction.text.text, rest: x.placePrediction.structuredFormat?.secondaryText?.text || "" })) });
+        }
+        const pid = String(u.searchParams.get("id") || "").replace(/[^\w-]/g, "").slice(0, 300);
+        const r = await fetch(`https://places.googleapis.com/v1/places/${pid}${sess ? "?sessionToken=" + sess : ""}`, { headers: { ...headers, "X-Goog-FieldMask": "addressComponents,location,formattedAddress" }, signal: AbortSignal.timeout(6000) });
+        const j = await r.json(); if (!r.ok) return json(res, 200, {});
+        const c = (t) => (j.addressComponents || []).find((a) => (a.types || []).includes(t));
+        const num = c("street_number"), route = c("route"), city = c("locality") || c("sublocality") || c("neighborhood") || c("administrative_area_level_3"), zip = c("postal_code");
+        return json(res, 200, { street: [num && num.longText, route && route.shortText].filter(Boolean).join(" "), city: city ? city.longText : "", zip: zip ? zip.longText : "" });
+      } catch (e) { console.error("places", e.message); return json(res, 200, { items: [] }); }
+    }
     if (p === "/api/gtiles") return json(res, 200, admin ? await googleTiles() : {});
     if (p === "/api/geotest") return admin ? json(res, 200, await geocode(String(u.searchParams.get("address") || "").slice(0, 200))) : json(res, 401, {});
     let m;
