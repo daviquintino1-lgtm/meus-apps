@@ -35,3 +35,11 @@ Melhor forma de coletar: uma conversa gravada de 30 min com ele + 10 ligações/
 - WhatsApp/SMS de produção (número próprio, A2P, templates) e checkbox de consentimento no site.
 - Render pago (não dorme), OWNER_NAME/OWNER_PHONE do Raimundo, tirar "Demonstration estimate", preços e custos reais.
 - Granito (Southeastern): orçamento em faixa até o template + change order; catálogo só como estilo; aprovação da chapa real; checklist pré-template; controle de hold da chapa; remake/quebra; pagamento final na instalação.
+
+## 6. Empresas do Raimundo e a aba de reciclagem (ideia — NÃO começar sem o Davi pedir)
+- Raimundo De Sousa ("Ray Sousa"): Driveway Plus of Atlanta LLC (Roswell, 455 Coleman Dr; escritório 2862 Buford Hwy, Duluth; dwplusa.com; ~263 avaliações Google; garantia 5 anos). Drainage Plus (parte da DWPlus). Tucano Stones & Pavers (mesmo endereço, registrada em nome de Eliel B. Moreira; aparece Leo Moreira) — confirmar se é dele ou de sócio.
+- Faturamento: ~$400 mil/mês na Driveway Plus (segundo o Davi). Grupo estimado em $5–8 milhões/ano (palpite).
+- Integração das empresas: empresa marcada em cada lead/obra, Sky para as três, orçamento com opção concreto x paver e extras (drenagem, muro), time e compras juntos, painel do grupo, comissão de indicação.
+- Aba de reciclagem: entrada automática das toneladas de cada obra (500 sq ft ≈ 12 t), portaria de outros empreiteiros, estoque por produto (GAB, #57, rip rap), vendas do Davi (compradores, pedidos, frete, entregas pelo motorista), painel (descarga, vendas, aterro evitado). Sky atende "comprar brita / descarregar concreto".
+- Regras: EPD permit-by-rule (avisar em 30 dias), zoneamento, possível licença de ar do britador (confirmar). Para GDOT: fonte aprovada na lista QPL. Venda particular: laudo de peneira.
+- 11/12/2026: o Davi disse "ainda não" para a aba. Perguntar antes de começar.
