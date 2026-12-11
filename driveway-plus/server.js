@@ -338,6 +338,7 @@ function recalc(l) {
 function sendEstimate(l, resend) {
   if (resend ? l.status !== "enviado" : (l.status !== "novo" && l.status !== "orcado")) return false;   // já enviado, fechado ou perdido
   if (!(l.estimate.area > 0) || !(l.estimate.price > 0)) return false;                                   // sem medida não sai orçamento
+  if (String(l.phone || "").replace(/\D/g, "").length < 10) return false;                              // sem telefone o orçamento não chega em ninguém
   l.status = "enviado"; l.sentAt = now(); l.followups = [];
   const link = `${S.base}/orcamento.html?id=${l.id}&t=${l.tok}`;
   msg("cliente:" + l.id, `Hi ${l.name.split(" ")[0]}, ${resend ? "here is your updated estimate" : "your estimate is ready"}: ${l.estimate.label}, ${l.estimate.area} ${l.estimate.unitLabel === "un" ? "unit(s)" : l.estimate.unitLabel.replace("de face", "of wall face")} — ${money(l.estimate.price)}${l.estimate.discount ? ` (includes a ${money(l.estimate.discount)} discount)` : ""}.\nSee the details here: ${link}\nReply YES to schedule.`, { leadId: l.id, buttons: ["YES, schedule it"], link });

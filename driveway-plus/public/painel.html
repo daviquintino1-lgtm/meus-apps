@@ -242,6 +242,7 @@ $("nl_go").onclick = async () => {
   if (!d.name) return ($("nl_err").textContent = "Escreva o nome do cliente.");
   if (!/^\d+\s+\S/.test($("nl_addr").value.trim())) return ($("nl_err").textContent = "Escreva o número da casa e a rua.");
   if ($("nl_city").value.trim().length < 2) return ($("nl_err").textContent = "Escreva a cidade.");
+  if ($("nl_phone").value.replace(/\D/g, "").length < 10) return ($("nl_err").textContent = "Escreva o celular do cliente (é para onde vai o orçamento).");
   $("nl_go").disabled = true; $("nl_go").textContent = "Cadastrando…";
   try {
     const r = await api("/api/leads", d);
@@ -501,7 +502,7 @@ function side() {
       ${e.materials.some((m) => m.mix) ? `<div class="s" style="margin-top:4px">Se misturar na obra: ${e.materials.filter((m) => m.mix).map((m) => `${esc(m.item.toLowerCase())} ${m.qty} ${esc(m.unit)}`).join(", ")}</div>` : ""}
     </details>
     <div class="acts">
-      ${edit && l.status === "orcado" ? ((!(e.area > 0) || (e.kind === "slab" && !l.measured)) ? `<button class="primary" disabled title="Meça a área primeiro">Aprovar e enviar (falta medir)</button>` : `<button class="primary" id="send">${l.sentAt ? "Reenviar ao cliente" : "Aprovar e enviar ao cliente"}</button>`) : ""}
+      ${edit && l.status === "orcado" ? ((!(e.area > 0) || (e.kind === "slab" && !l.measured)) ? `<button class="primary" disabled title="Meça a área primeiro">Aprovar e enviar (falta medir)</button>` : String(l.phone || "").replace(/\D/g, "").length < 10 ? `<button class="primary" disabled>Aprovar e enviar (falta o telefone)</button><div class="s">Coloque o celular do cliente em ✏️ Corrigir, lá em cima.</div>` : `<button class="primary" id="send">${l.sentAt ? "Reenviar ao cliente" : "Aprovar e enviar ao cliente"}</button>`) : ""}
       ${edit && l.status === "enviado" ? `<button id="resend">Reenviar com o preço novo</button>` : ""}
       ${l.status === "novo" ? `<span class="pill warn">Procurando a casa… o botão de enviar aparece em seguida</span>` : ""}
       ${edit && l.status === "enviado" ? `<button class="primary" id="close">Cliente aceitou — fechou</button><button id="fu2">Simular 3 dias sem resposta</button>` : ""}
@@ -532,7 +533,7 @@ function side() {
   if ($("fu2")) $("fu2").onclick = async () => {
     $("fu2").disabled = true;
     await act("followup", {});
-    toast(`Passaram 3 dias sem resposta: o follow-up automático foi para o WhatsApp de ${l.name.split(" ")[0]}`);
+    toast(`Passaram 3 dias sem resposta: o follow-up foi para ${l.name.split(" ")[0]} (${esc(l.phone || "sem telefone")}). Para você, ele aparece no resumo do dia.`);
   };
   if ($("lost")) $("lost").onclick = () => act("lost", {});
   if ($("called")) $("called").onclick = () => act("called", {});
