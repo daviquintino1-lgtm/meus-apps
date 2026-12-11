@@ -13,17 +13,24 @@ body{background:#efe7de}
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .btns button{background:#fff;border:1px solid #cfe9d8;color:#0a7c5a;padding:8px 12px;border-radius:18px;font-size:14px}
 .btns button:disabled{opacity:.45}
+.tasks{display:block;max-width:560px;margin:10px auto 0;background:#f5b800;color:#111;text-align:center;font-weight:700;font-size:17px;padding:14px;border-radius:10px;text-decoration:none}
+.tasks[hidden]{display:none}
 .note{text-align:center;font-size:12px;background:#fff7d6;color:#6b5a00;border-radius:8px;padding:6px 10px;align-self:center;max-width:90%}
 </style></head>
 <body>
 <div class="wa-top"><div class="av">D+</div><div><b id="who">Driveway Plus</b><br><small id="sub" style="opacity:.8">WhatsApp</small></div>
 <select id="pick" aria-label="Ver o celular de"></select></div>
+<a id="tasks" class="tasks" hidden>📋 Abrir minhas tarefas</a>
 <div id="chat" class="chat"></div>
 <script src="common.js"></script>
 <script>
 const qs = new URLSearchParams(location.search);
 const quem = qs.get("quem") || "";
 const tk = qs.get("t") || "";   // ficha secreta deste celular
+if (quem.startsWith("membro:")) {   // pessoa do time: volta para a tela de tarefas dela
+  const a = document.getElementById("tasks"); a.hidden = false;
+  a.href = "setor.html?quem=" + encodeURIComponent(quem) + (tk ? "&t=" + encodeURIComponent(tk) : "");
+}
 const chat = document.getElementById("chat");
 let lastCount = -1;
 
