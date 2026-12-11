@@ -656,6 +656,7 @@ function tooMany(req, bucket, max = 40) {
 
 // ---------- HTTP ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
+const BOOT = String(Date.now());   // muda a cada versão nova no ar: as telas abertas se atualizam sozinhas
 function json(res, code, obj) { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); }
 function body(req, max = 1e5) {
   return new Promise((ok) => {
@@ -691,7 +692,7 @@ const server = http.createServer(async (req, res) => {
     const admin = isAdmin(req, u);
     if (p === "/api/events") {
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
-      res.write("data: hello\n\n"); clients.add(res); req.on("close", () => clients.delete(res)); return;
+      res.write("data: hello " + BOOT + "\n\n"); clients.add(res); req.on("close", () => clients.delete(res)); return;
     }
     if (p === "/api/state") return json(res, 200, view(admin));
     if (p === "/api/whoami") return json(res, 200, { admin, locked: !!ADMIN_KEY });

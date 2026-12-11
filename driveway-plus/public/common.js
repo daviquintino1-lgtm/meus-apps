@@ -17,11 +17,28 @@ async function api(path, data) {
   if (!r.ok) { const err = new Error((j && j.error) || "HTTP " + r.status); err.status = r.status; throw err; }
   return j;
 }
+function newVersion() {
+  const typing = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value; };
+  if (!typing()) return location.reload();
+  if (document.getElementById("newver")) return;
+  const b = document.createElement("button");
+  b.id = "newver"; b.textContent = "Versão nova do app. Toque aqui para atualizar.";
+  b.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99999;background:#f5b800;color:#111;border:0;border-radius:8px;padding:12px 18px;font:600 16px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3)";
+  b.onclick = () => location.reload();
+  document.body.appendChild(b);
+}
 function live(onUpdate) {
   let es;
   const open = () => {
     es = new EventSource("/api/events");
-    es.onmessage = () => onUpdate();
+    es.onmessage = (e) => {
+      const m = /^hello (\d+)/.exec(e.data || "");
+      if (m) {   // versão nova do app no ar: atualiza a tela aberta (sem perder o que está sendo digitado)
+        if (live.ver && live.ver !== m[1]) return newVersion();
+        live.ver = m[1];
+      }
+      onUpdate();
+    };
     es.onerror = () => { es.close(); setTimeout(open, 3000); };
   };
   open();
