@@ -62,7 +62,7 @@ td small{display:block;color:var(--p-muted);font-size:13px;margin-top:4px;line-h
 <script src="common.js"></script>
 <script>
 (async () => {
-  if (adminKey()) { const b = document.getElementById("topanel"); b.hidden = false; }
+  if (adminKey() && !new URLSearchParams(location.search).get("t")) { const b = document.getElementById("topanel"); b.hidden = false; }   // só aparece quando o dono abre pelo painel; o link do cliente (com t=) nunca mostra
   const q = new URLSearchParams(location.search), id = q.get("id"), t = q.get("t");
   const d = document.getElementById("doc");
   let l = null;
