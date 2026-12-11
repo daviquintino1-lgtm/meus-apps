@@ -152,7 +152,7 @@ tick(); setInterval(tick, 1000);
 const stPill = { pendente: '<span class="pill warn">aguardando</span>', ok: '<span class="pill ok">confirmou</span>', problema: '<span class="pill bad">problema</span>' };
 function personPills(j, role) { if (!j.date) return canEdit() ? '<span class="pill warn">📅 toque aqui para marcar a data</span>' : '<span class="pill warn">esperando o dono escolher a data</span>';
   const p = j.people.filter((x) => x.role === role);
-  return p.length ? p.map((x) => `<span>${esc(String(x.name || "?").replace("Equipe — ", ""))} ${stPill[x.st] || ""}</span>`).join(" ") : '<span class="s">ninguém nessa função</span>'; }
+  return p.length ? p.map((x) => `<span>${esc(String(x.name || "?").replace("Equipe — ", ""))} ${stPill[x.st] || ""}${x.note ? `<br><small style="color:#a33">“${esc(x.note)}”</small>` : ""}</span>`).join(" ") : '<span class="s">ninguém nessa função</span>'; }
 const fmtDate = (d) => d ? new Date(d + "T12:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }) : "📅 sem data";
 
 function card(key, html, click) { const fl = !first && !seen.has(key) ? " flash" : ""; seen.add(key);

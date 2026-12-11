@@ -443,7 +443,7 @@ function view(admin) {
     const l = S.leads.find((x) => x.id === j.leadId) || {};
     const e = l.estimate && (admin ? l.estimate : { ...l.estimate, cost: undefined, unitCost: undefined, margin: undefined, profit: undefined, matCost: undefined, laborCost: undefined, src: undefined });
     return { ...j, name: l.name, address: l.address, estimate: e,
-      people: Object.entries(j.confirmations).map(([mid, st]) => { const m = S.team.find((x) => x.id === mid) || {}; return { name: m.name, role: m.role, st }; }) };
+      people: Object.entries(j.confirmations).map(([mid, st]) => { const m = S.team.find((x) => x.id === mid) || {}; return { name: m.name, role: m.role, st, note: (j.notes || {})[mid] || "" }; }) };
   });
   const weekAgo = now() - 7 * DAY;
   const closed = S.leads.filter((l) => l.status === "fechado" && (l.closedAt || l.createdAt) >= weekAgo);
@@ -843,6 +843,26 @@ const server = http.createServer(async (req, res) => {
       if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); const tested = S.ownerTested, keep = S.team.filter((m) => !m.demo || (m.role === "dono" && m.phone)), done = S.retellIds || [];
         seed(true); S.ownerTested = tested; S.retellIds = done;
         for (const m of keep) if (!S.team.some((x) => x.id === m.id || (m.role === "dono" && x.role === "dono"))) S.team.push(m); ensureOwnerPhone(); push(); return json(res, 200, { ok: true }); }
+      if (p === "/api/minhas/fix") {   // depois do "Falta material" / "Não posso": dizer o que falta, ou avisar que resolveu
+        const to = String(b.quem || "");
+        if (!to.startsWith("membro:") || !canSee(to, b.t, admin)) return json(res, 401, { error: "senha" });
+        const mem = S.team.find((x) => "membro:" + x.id === to), job = S.jobs.find((j) => j.id === b.jobId);
+        if (!mem || !job || job.confirmations[mem.id] !== "problema") return json(res, 400, { error: "nada para resolver" });
+        const nm = S.leads.find((x) => x.id === job.leadId)?.name || "";
+        job.notes = job.notes || {};
+        if (b.resolved) {
+          job.confirmations[mem.id] = "ok"; delete job.notes[mem.id];
+          const mm = S.messages.slice().reverse().find((x) => x.to === to && x.jobId === job.id && x.buttons);
+          if (mm) mm.answered = mem.role === "compras" ? "Comprado ✅ (resolvido)" : "Confirmo ✅ (resolvido)";
+          toOwner(`✅ ${mem.name} (${ROLES[mem.role]}) resolveu: ${mem.role === "compras" ? "material comprado" : "agora pode"} na obra de ${nm}.`);
+          if (Object.values(job.confirmations).every((v) => v === "ok")) toOwner(`👍 Todo mundo confirmou a obra de ${nm}.`);
+        } else {
+          const note = String(b.note || "").trim().slice(0, 300); if (!note) return json(res, 400, { error: "escreva o que falta" });
+          job.notes[mem.id] = note;
+          toOwner(`⚠️ ${mem.name} (${ROLES[mem.role]}) na obra de ${nm}: ${note}`);
+        }
+        push(); return json(res, 200, { ok: true });
+      }
       if (p === "/api/minhas") {   // app do setor: as tarefas de uma pessoa do time
         const to = String(b.quem || "");
         if (!to.startsWith("membro:") || !canSee(to, b.t, admin)) return json(res, 401, { error: "senha" });
@@ -855,7 +875,7 @@ const server = http.createServer(async (req, res) => {
           seen.add(mm.jobId);
           const job = S.jobs.find((j) => j.id === mm.jobId); if (!job) continue;
           const l = S.leads.find((x) => x.id === job.leadId);
-          tasks.push({ msgId: mm.id, jobId: job.id, date: job.date, client: l ? l.name : "", address: l ? l.address : "", text: mm.text, buttons: mm.buttons, answered: mm.answered || null,
+          tasks.push({ msgId: mm.id, jobId: job.id, problem: job.confirmations[mem.id] === "problema", note: (job.notes || {})[mem.id] || "", date: job.date, client: l ? l.name : "", address: l ? l.address : "", text: mm.text, buttons: mm.buttons, answered: mm.answered || null,
             materials: mem.role === "compras" && l ? l.estimate.materials.filter((x) => x.qty > 0 && !x.mix).map((x) => ({ item: x.item, qty: x.qty, unit: x.unit })) : undefined });
         }
         tasks.sort((x, y) => String(x.date).localeCompare(String(y.date)));

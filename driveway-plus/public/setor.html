@@ -9,6 +9,7 @@
 .ok{background:var(--ok);color:#fff}.no{background:#f3e3e3;color:#a33}
 .empty{text-align:center;color:#888;padding:30px 10px}
 .tabs{display:flex;gap:8px;margin:0 0 14px}.tabs a{flex:1;text-align:center}
+.fix{margin-top:12px;padding-top:12px;border-top:1px dashed #c9c6bf;display:grid;gap:8px}.fix textarea{width:100%;font:inherit;padding:10px;border:1px solid #b9b5ad;border-radius:8px}.fix button{min-height:48px}
 </style></head>
 <body>
 <div class="top"><div class="brand"><div class="logo">D+</div><div id="hd">Driveway Plus<br><small>carregando…</small></div></div></div>
@@ -33,19 +34,32 @@ async function load() {
   catch (e) { $("list").innerHTML = `<div class="card empty">Não consegui abrir. ${e.status === 401 ? "Este link não vale mais (a demonstração pode ter sido reiniciada). Entre de novo pelo QR do time." : "Tente de novo em alguns segundos."}</div>`; return; }
   role = d.role;
   $("hd").innerHTML = `${ICON[d.role] || ""} ${esc(d.roleName)}<br><small>${esc(d.name)}</small>`;
-  const pend = d.tasks.filter((t) => !t.answered), done = d.tasks.filter((t) => t.answered);
+  const pend = d.tasks.filter((t) => !t.answered || t.problem), done = d.tasks.filter((t) => t.answered && !t.problem);   // problema ainda aberto fica em cima
   const one = (t) => `<div class="card task ${t.answered ? "done" : ""}">
       <div class="row"><h3>${esc(t.client)}</h3>${t.answered ? `<span class="pill ${/✅/.test(t.answered) ? "ok" : "bad"}">${esc(t.answered)}</span>` : `<span class="pill warn">pendente</span>`}</div>
       <div class="when">${esc(fmt(t.date))}${role === "motorista" ? " · 6h30" : role === "equipe" ? " · 7h" : ""}</div>
       <div class="s">${esc(t.address)}<br><a href="${maps(t.address)}" target="_blank">Abrir no mapa</a></div>
       ${t.materials ? `<table class="mat">${t.materials.map((m) => `<tr><td>${esc(m.item)}</td><td>${esc(m.qty)} ${esc(m.unit)}</td></tr>`).join("")}</table>`
         : `<div class="s" style="white-space:pre-line;margin-top:8px">${esc(t.text.split("\n").slice(1).filter((x) => !/^Endereço:/.test(x)).join("\n"))}</div>`}
+      ${t.problem ? `<div class="fix">
+        ${t.note ? `<p class="s"><b>Você avisou:</b> ${esc(t.note)}</p>` : `<label for="n_${esc(t.jobId)}"><b>${role === "compras" ? "O que falta?" : "O que aconteceu?"}</b> O dono recebe na hora.</label>
+        <textarea id="n_${esc(t.jobId)}" rows="2" placeholder="${role === "compras" ? "Ex.: a loja só tem 4 rolos de tela, chega segunda" : "Ex.: estou em outra obra até meio-dia"}"></textarea>
+        <button class="no" data-note="${esc(t.jobId)}">Avisar o dono</button>`}
+        <button class="ok" data-fixed="${esc(t.jobId)}">${role === "compras" ? "Já comprei tudo ✅" : "Agora posso ✅"}</button></div>` : ""}
       ${t.answered ? "" : `<div class="acts">${t.buttons.map((b) => `<button class="${/✅/.test(b) ? "ok" : "no"}" data-m="${esc(t.msgId)}" data-a="${esc(b)}">${esc(b)}</button>`).join("")}</div>`}
     </div>`;
   $("list").innerHTML = (pend.length ? pend.map(one).join("") : `<div class="card empty">Nada pendente agora.<br>Quando uma obra for marcada, ela aparece aqui.</div>`)
     + (done.length ? `<h3 class="mut" style="margin:18px 0 8px">Já respondidas</h3>` + done.map(one).join("") : "");
 }
 $("list").addEventListener("click", async (ev) => {
+  const f = ev.target.closest("button[data-note],button[data-fixed]");
+  if (f) {
+    const jobId = f.dataset.note || f.dataset.fixed, body = { quem, t: tk, jobId };
+    if (f.dataset.note) { body.note = $("n_" + jobId).value; if (!body.note.trim()) return $("n_" + jobId).focus(); } else body.resolved = true;
+    f.disabled = true;
+    try { await api("/api/minhas/fix", body); load(); } catch (e) { f.disabled = false; alert(e.message); }
+    return;
+  }
   const b = ev.target.closest("button[data-m]"); if (!b) return;
   b.disabled = true;
   try { await api(`/api/messages/${b.dataset.m}/answer`, { answer: b.dataset.a, t: tk }); load(); } catch (e) { b.disabled = false; }
