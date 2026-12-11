@@ -515,6 +515,9 @@ function side() {
     ${l.notes ? `<div class="s" style="margin-top:6px">“${esc(l.notes)}”</div>` : ""}
     ${l.transcript && l.transcript.length ? `<details style="margin-top:6px"><summary class="s" style="cursor:pointer">🎧 Conversa com a atendente IA (${l.transcript.length} falas)</summary><div class="s" style="max-height:220px;overflow:auto">${l.transcript.map((t) => `<div><b>${t.who === "ia" ? "Sky" : "Cliente"}:</b> ${esc(t.text)}</div>`).join("")}</div></details>` : ""}
     ${l.status === "enviado" ? `<div class="note-box">📤 Enviado ${l.daysSinceSent ? "há " + l.daysSinceSent + " dia(s)" : "hoje"}${(l.followups || []).length ? ` · ${(l.followups || []).length} follow-up(s) automático(s) já enviados` : " · ainda sem follow-up"}</div>` : ""}
+    ${job && job.proposal ? `<div class="note-box" style="background:#fdecea;border-color:#e0a39b"><b>⚠️ ${esc(job.proposal.by)} (Compras) propõe mudar para ${fmtDate(job.proposal.date)}</b>: o material não chega a tempo.
+      <div class="s" style="margin:6px 0">1) Ligue para o cliente e combine o novo dia. 2) Depois toque em Mudar. Time e cliente recebem a data nova.</div>
+      ${l.phone && edit ? `<a class="btn" href="tel:${esc(l.phone)}">📞 Ligar para ${esc(l.name.split(" ")[0])}</a> ` : ""}${edit ? `<button class="primary" id="propok" data-d="${esc(job.proposal.date)}">Mudar para ${fmtDate(job.proposal.date)}</button>` : ""}</div>` : ""}
     ${job ? `<div class="note-box">${job.date ? `📅 Obra marcada: <b>${fmtDate(job.date)}</b>` : "📅 <b>Obra sem data.</b> Escolha o dia: só depois disso o time e o cliente são avisados."}
       ${edit && job.status !== "concluída" ? `<div class="row" style="margin-top:8px"><input id="jd" type="date" min="${tomorrow}" value="${job.date || ""}" style="flex:1"><button class="primary" id="jgo">${job.date ? "Mudar data" : "Marcar e avisar o time"}</button></div>` : ""}</div>` : ""}
     ${l.callback && !l.address ? `<div style="display:none">` : ""}
@@ -550,6 +553,8 @@ function side() {
     ${e.src ? `<div class="s" style="margin-top:10px">Preço de mercado: ${esc(e.src)}. Material e mão de obra: preços da Geórgia de 2026 + estimativas. Troque pelos números reais da empresa quando tiver.</div>` : ""}`;
   const act = (path, data) => api(`/api/leads/${l.id}/${path}`, data).catch(fail);
   $("x").onclick = () => closeLead();
+  if ($("propok")) $("propok").onclick = async () => { const d = $("propok").dataset.d; $("propok").disabled = true;
+    try { await api(`/api/jobs/${job.id}/schedule`, { date: d }); toast(`📅 Obra mudada para ${fmtDate(d)}. Cliente, compras, motorista e equipe avisados.`); } catch (e) { $("propok").disabled = false; fail(e); } };
   if ($("relocate")) $("relocate").onclick = async () => { $("relocate").disabled = true;
     try { await api(`/api/leads/${l.id}/relocate`, {}); centeredFor = null; toast("Procurando a casa pelo endereço…"); } catch (e) { fail(e); } };
   if ($("edsave")) $("edsave").onclick = async () => {

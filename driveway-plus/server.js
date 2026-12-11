@@ -381,7 +381,7 @@ function closeDeal(l, date) {
 function scheduleJob(job, d) {
   const l = S.leads.find((x) => x.id === job.leadId); if (!l) return false;
   const first = !job.date;
-  job.date = d; job.status = "agendada"; job.confirmations = {};
+  job.date = d; job.status = "agendada"; job.confirmations = {}; job.proposal = null;
   const dia = new Date(d + "T12:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
   const e = l.estimate;
   msg("cliente:" + l.id, `${first ? "📅" : "📅 Date changed:"} ${l.name.split(" ")[0]}, your installation is scheduled for ${new Date(d + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}. Our crew will arrive around 7 AM. 🚧`);
@@ -843,6 +843,45 @@ const server = http.createServer(async (req, res) => {
       if (p === "/api/reset") { if (!admin) return json(res, 401, { error: "senha" }); const tested = S.ownerTested, keep = S.team.filter((m) => !m.demo || (m.role === "dono" && m.phone)), done = S.retellIds || [];
         seed(true); S.ownerTested = tested; S.retellIds = done;
         for (const m of keep) if (!S.team.some((x) => x.id === m.id || (m.role === "dono" && x.role === "dono"))) S.team.push(m); ensureOwnerPhone(); push(); return json(res, 200, { ok: true }); }
+      if (p === "/api/minhas/mat") {   // compras: tique em cada material (tenho / comprar / chegou) e proposta de mudar o dia
+        const to = String(b.quem || "");
+        if (!to.startsWith("membro:") || !canSee(to, b.t, admin)) return json(res, 401, { error: "senha" });
+        const mem = S.team.find((x) => "membro:" + x.id === to), job = S.jobs.find((j) => j.id === b.jobId);
+        if (!mem || mem.role !== "compras" || !job || !job.date || !has(job.confirmations, mem.id)) return json(res, 400, { error: "obra não encontrada" });
+        const l = S.leads.find((x) => x.id === job.leadId); if (!l) return json(res, 400, { error: "obra não encontrada" });
+        const items = l.estimate.materials.filter((x) => x.qty > 0 && !x.mix).map((x) => x.item);
+        job.mat = job.mat || {};
+        const dia = new Date(job.date + "T12:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
+        if (b.propose) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(b.propose) || b.propose <= job.date) return json(res, 400, { error: "escolha um dia depois de " + dia });
+          job.proposal = { date: b.propose, by: mem.name, at: now() };
+          const nd = new Date(b.propose + "T12:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
+          toOwner(`⚠️ ${mem.name} (Compras): o material da obra de ${l.name} não chega para ${dia}. Ela propõe mudar para ${nd}.\n📞 Alguém precisa ligar para o cliente: ${l.name}${l.phone ? " " + l.phone : ""}. Depois, no painel, abra a obra e toque em "Mudar para ${nd}".`, { urgent: true });
+          push(); return json(res, 200, { ok: true });
+        }
+        if (!items.includes(b.item) || !["tenho", "comprar", "chegou", ""].includes(b.st)) return json(res, 400, { error: "item" });
+        const before = job.confirmations[mem.id];
+        if (b.st) job.mat[b.item] = b.st; else delete job.mat[b.item];
+        const all = items.every((i) => job.mat[i]), buy = items.filter((i) => job.mat[i] === "comprar");
+        const mm = S.messages.slice().reverse().find((x) => x.to === to && x.jobId === job.id && x.buttons);
+        job.notes = job.notes || {};
+        if (all && !buy.length) {
+          job.confirmations[mem.id] = "ok"; delete job.notes[mem.id]; job.proposal = null;
+          if (mm) mm.answered = "Material completo ✅";
+          if (before !== "ok") {
+            toOwner(`✅ ${mem.name} (Compras): todo o material da obra de ${l.name} (${dia}) está pronto. Liberado.`);
+            if (Object.values(job.confirmations).every((v) => v === "ok")) toOwner(`👍 Todo mundo confirmou a obra de ${l.name}.`);
+          }
+        } else if (all) {
+          job.confirmations[mem.id] = "problema"; job.notes[mem.id] = "Comprar: " + buy.join(", ");
+          if (mm) mm.answered = "Comprando material";
+          if (before !== "problema" || job.lastBuyMsg !== buy.join("|")) {
+            job.lastBuyMsg = buy.join("|");
+            toOwner(`⚠️ ${mem.name} (Compras) na obra de ${l.name} (${dia}): falta comprar ${buy.join(", ")}. Aguardando chegar.`);
+          }
+        } else if (before === "ok") job.confirmations[mem.id] = "pendente";
+        push(); return json(res, 200, { ok: true });
+      }
       if (p === "/api/minhas/fix") {   // depois do "Falta material" / "Não posso": dizer o que falta, ou avisar que resolveu
         const to = String(b.quem || "");
         if (!to.startsWith("membro:") || !canSee(to, b.t, admin)) return json(res, 401, { error: "senha" });
@@ -875,7 +914,7 @@ const server = http.createServer(async (req, res) => {
           seen.add(mm.jobId);
           const job = S.jobs.find((j) => j.id === mm.jobId); if (!job) continue;
           const l = S.leads.find((x) => x.id === job.leadId);
-          tasks.push({ msgId: mm.id, jobId: job.id, problem: job.confirmations[mem.id] === "problema", note: (job.notes || {})[mem.id] || "", date: job.date, client: l ? l.name : "", address: l ? l.address : "", text: mm.text, buttons: mm.buttons, answered: mm.answered || null,
+          tasks.push({ mat: mem.role === "compras" ? (job.mat || {}) : undefined, proposal: job.proposal || null, msgId: mm.id, jobId: job.id, problem: job.confirmations[mem.id] === "problema", note: (job.notes || {})[mem.id] || "", date: job.date, client: l ? l.name : "", address: l ? l.address : "", text: mm.text, buttons: mm.buttons, answered: mm.answered || null,
             materials: mem.role === "compras" && l ? l.estimate.materials.filter((x) => x.qty > 0 && !x.mix).map((x) => ({ item: x.item, qty: x.qty, unit: x.unit })) : undefined });
         }
         tasks.sort((x, y) => String(x.date).localeCompare(String(y.date)));
