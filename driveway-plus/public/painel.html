@@ -527,7 +527,7 @@ function side() {
   };
   $("svc").onchange = () => { act("service", { service: $("svc").value }); $("svc").blur(); };
   $("sq").onchange = () => { if (+$("sq").value > 0) act("area", { sqft: +$("sq").value }); $("sq").blur(); };
-  if ($("send")) $("send").onclick = () => act("send", {}).then(() => toast("📤 Orçamento enviado ao WhatsApp do cliente"));
+  if ($("send")) $("send").onclick = () => act("send", {}).then(() => toast("📤 Orçamento enviado ao cliente (no teste chega no WhatsApp; de verdade vai por SMS)"));
   if ($("close")) $("close").onclick = () => act("close", {}).then(() => toast("✅ Fechou! Agora escolha a data da obra"));
   if ($("fu2")) $("fu2").onclick = async () => {
     $("fu2").disabled = true;
